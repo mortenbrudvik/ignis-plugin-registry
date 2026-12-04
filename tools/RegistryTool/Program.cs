@@ -53,10 +53,13 @@ internal static class Program
         catch (Exception ex)
         {
             // Last resort: a failure of the tool itself is exit 1, never an unhandled crash; 2 is for usage.
-            Console.Error.WriteLine($"RegistryTool failed: {ex.Message}");
+            Console.Error.WriteLine(FailureMessage(ex));
             return 1;
         }
     }
+
+    // One line, like every problem: the runner parses stderr as well, and a line starting "::" is a workflow command.
+    internal static string FailureMessage(Exception ex) => CheckCommand.OneLine($"RegistryTool failed: {ex.Message}");
 
     private static int Usage2()
     {

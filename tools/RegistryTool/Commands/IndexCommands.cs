@@ -53,7 +53,7 @@ internal static class IndexCommands
             return 1;
         }
         var loaded = EntryFolder.LoadAll(pluginsDir);
-        var problems = new List<string>();
+        var problems = new List<string>(EntryFolder.FormProblems(pluginsDir));
         foreach (var (file, entry) in loaded)
         {
             var others = loaded.Where(l => l.FileName != file).Select(l => Path.GetFileNameWithoutExtension(l.FileName)).ToList();

@@ -111,4 +111,55 @@ public class EntryJsonTests
 
         EntryJson.Write(EntryJson.Read(text)).ShouldBe(text);
     }
+
+    private static string Lf => Sample.Replace("\r\n", "\n");
+
+    // A misspelt field would otherwise be dropped without a word: "witdrawn" would leave the version offered.
+    [Theory]
+    [InlineData("  \"withdrawn\": null,\n  \"versions\"", "  \"withdrawn\": null,\n  \"witdrawn\": \"Malware.\",\n  \"versions\"")]
+    [InlineData("      \"withdrawn\": null,\n", "      \"withdrawn\": null,\n      \"witdrawn\": \"Broken.\",\n")]
+    [InlineData("        \"global\": false,\n", "        \"global\": false,\n        \"extra\": 1,\n")]
+    public void Read_refuses_an_unknown_property(string find, string replace)
+    {
+        Lf.ShouldContain(find);
+        var ex = Should.Throw<InvalidDataException>(() => EntryJson.Read(Lf.Replace(find, replace)));
+        ex.Message.ShouldContain("could not be mapped");
+    }
+
+    // With a duplicate key, which value counts would depend on the reader; Ignis and the reviewer could read different ones.
+    [Fact]
+    public void Read_refuses_a_duplicate_property()
+    {
+        var text = Lf.Replace("  \"withdrawn\": null,\n  \"versions\"", "  \"withdrawn\": \"Malware.\",\n  \"withdrawn\": null,\n  \"versions\"");
+        text.ShouldNotBe(Lf);
+
+        Should.Throw<InvalidDataException>(() => EntryJson.Read(text)).Message.ShouldContain("withdrawn");
+    }
+
+    [Fact]
+    public void Read_refuses_a_property_name_in_another_letter_case()
+    {
+        Should.Throw<InvalidDataException>(() => EntryJson.Read(Lf.Replace("\"license\":", "\"License\":")));
+    }
+
+    [Fact]
+    public void Canonical_text_is_what_write_gives()
+    {
+        EntryJson.IsCanonical(Lf).ShouldBeTrue();
+        EntryJson.IsCanonical(Lf.Replace("\n", "\r\n")).ShouldBeFalse();
+        EntryJson.IsCanonical(Lf.TrimEnd('\n')).ShouldBeFalse();
+        EntryJson.IsCanonical(Lf + "\n").ShouldBeFalse();
+        EntryJson.IsCanonical(Lf.Replace("\n  ", "\n    ")).ShouldBeFalse();
+        EntryJson.IsCanonical(Lf.Replace("\"repo\": \"acme/ignis-weather\",\n  \"license\": \"MIT\",", "\"license\": \"MIT\",\n  \"repo\": \"acme/ignis-weather\",")).ShouldBeFalse();
+        EntryJson.IsCanonical(Lf.Replace("Shows the weather.", "Shows the \\u0077eather.")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Text_that_cannot_be_read_is_not_canonical() =>
+        EntryJson.IsCanonical("{ nope").ShouldBeFalse();
+
+    [Fact]
+    public void The_form_problem_names_the_file_and_the_format_command() =>
+        EntryJson.FormProblem("acme.weather.json").ShouldBe(
+            "plugins/acme.weather.json is not in the form RegistryTool writes; run: dotnet run --project tools/RegistryTool -- format plugins/acme.weather.json");
 }

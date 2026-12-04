@@ -68,6 +68,27 @@ public class CheckCommandTests
     }
 
     [Fact]
+    public async Task An_entry_not_in_canonical_form_is_a_problem()
+    {
+        var entry = EntryJson.Write(EntryRulesTests.Entry() with { Id = "other" }).Replace("\n  ", "\n    ");
+        var (exit, output, summary) = await Run(new ChangedEntry("other.json", entry, null));
+
+        exit.ShouldBe(1);
+        const string Problem = "plugins/other.json is not in the form RegistryTool writes; run: dotnet run --project tools/RegistryTool -- format plugins/other.json";
+        output.Split('\n').Select(l => l.TrimEnd('\r')).ShouldContain(Problem);
+        summary.ShouldContain(ReviewSummary.Escape(Problem));
+    }
+
+    [Fact]
+    public async Task An_entry_in_canonical_form_has_no_form_problem()
+    {
+        var entry = EntryJson.Write(EntryRulesTests.Entry() with { Id = "other" });
+        var (_, output, _) = await Run(new ChangedEntry("other.json", entry, null));
+
+        output.ShouldNotContain("is not in the form");
+    }
+
+    [Fact]
     public async Task Entry_problems_print_as_plain_lines_and_exit_one()
     {
         var entry = EntryJson.Write(EntryRulesTests.Entry());

@@ -196,6 +196,31 @@ public class IndexTests
             .ShouldBe(IndexBuilder.Build([Entry("a.plugin")], 7, Generated));
     }
 
+    [Theory]
+    [InlineData("crlf")]
+    [InlineData("bom")]
+    [InlineData("indent")]
+    public async Task Build_index_refuses_an_entry_file_not_in_canonical_form(string how)
+    {
+        using var temp = new TempDir();
+        var plugins = Directory.CreateDirectory(Path.Combine(temp.Path, "plugins")).FullName;
+        var text = EntryJson.Write(Entry("a.plugin"));
+        var bytes = how switch
+        {
+            "crlf" => Encoding.UTF8.GetBytes(text.Replace("\n", "\r\n")),
+            "bom" => [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes(text)],
+            _ => Encoding.UTF8.GetBytes(text.Replace("\n  ", "\n   ")),
+        };
+        File.WriteAllBytes(Path.Combine(plugins, "a.plugin.json"), bytes);
+        var err = new StringWriter();
+
+        var exit = await IndexCommands.BuildIndexAsync(plugins, Path.Combine(temp.Path, "out"), 1, TimeProvider.System, err, CancellationToken.None);
+
+        exit.ShouldBe(1);
+        err.ToString().ShouldContain(EntryJson.FormProblem("a.plugin.json"));
+        File.Exists(Path.Combine(temp.Path, "out", "v1", "index.json")).ShouldBeFalse();
+    }
+
     // A merged repo change leaves the older versions at the old repo's url; the index is still built.
     [Fact]
     public async Task Build_index_takes_an_entry_whose_older_versions_name_its_old_repo()

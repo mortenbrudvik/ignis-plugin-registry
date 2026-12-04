@@ -7,7 +7,9 @@ namespace Ignis.PluginRegistry;
 public static class EntryJson
 {
     // Source-generated, but with options the attribute can't express: plain-text escaping (so 'Don't' and 'für' stay
-    // as written) and the failure of a missing or null field that is not declared nullable.
+    // as written), the failure of a missing or null field that is not declared nullable, and the refusal of a property
+    // the entry doesn't have (a misspelt "witdrawn" would otherwise vanish), of a name in another letter case and of a
+    // property given twice (which value counts would depend on the reader).
     private static readonly EntryJsonContext Context = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -15,6 +17,9 @@ public static class EntryJson
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
+        PropertyNameCaseInsensitive = false,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
     });
 
     public static RegistryEntry Read(string json)
@@ -36,6 +41,26 @@ public static class EntryJson
 
     public static string Write(RegistryEntry entry) =>
         JsonSerializer.Serialize(entry, Context.RegistryEntry).Replace("\r\n", "\n") + "\n";
+
+    /// <summary>
+    /// True when the text is exactly what <see cref="Write"/> gives for it. An entry file has one spelling, so what the
+    /// reviewer reads in the diff is what Ignis reads: no escapes that hide text, no reordered or extra whitespace.
+    /// </summary>
+    public static bool IsCanonical(string text)
+    {
+        try
+        {
+            return Write(Read(text)) == text;
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>The problem for an entry file that is not in canonical form, with the command that fixes it.</summary>
+    public static string FormProblem(string fileName) =>
+        $"plugins/{fileName} is not in the form RegistryTool writes; run: dotnet run --project tools/RegistryTool -- format plugins/{fileName}";
 }
 
 [JsonSerializable(typeof(RegistryEntry))]

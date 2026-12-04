@@ -10,7 +10,8 @@ public sealed record CheckReport(IReadOnlyList<string> Problems, IReadOnlyList<s
 public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier attestations)
 {
     public async Task<CheckReport> CheckAsync(
-        RegistryEntry entry, string fileName, RegistryEntry? onMain, IReadOnlyCollection<string> otherIds, CancellationToken ct)
+        RegistryEntry entry, string fileName, RegistryEntry? onMain, IReadOnlyCollection<string> otherIds, CancellationToken ct,
+        IReadOnlyList<string>? fileProblems = null)
     {
         var file = $"plugins/{fileName}";
         var problems = new List<string>(EntryRules.Check(entry, fileName, otherIds, onMain));
@@ -45,6 +46,9 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
                 }
             }
         }
+
+        // Problems with the file itself (its form) don't stop the download: the author sees every finding at once.
+        problems.AddRange(fileProblems ?? []);
 
         var summary = ReviewSummary.Build(entry, onMain, newVersions, new ReviewFacts(withdrawals, attested), problems, warnings);
         return new CheckReport(problems, warnings, summary);

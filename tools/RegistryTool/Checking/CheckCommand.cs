@@ -67,7 +67,9 @@ public static class CheckCommand
         {
             var onMain = file.OnMainContent is null ? null : TryRead(file.OnMainContent);
             var others = ids.Where(i => !string.Equals(i, stem, StringComparison.Ordinal)).ToList();
-            var report = await checker.CheckAsync(entry, file.FileName, onMain, others, ct);
+            // One spelling per entry: what the reviewer reads in the diff is what is listed.
+            IReadOnlyList<string> form = EntryJson.IsCanonical(file.Content!) ? [] : [EntryJson.FormProblem(file.FileName)];
+            var report = await checker.CheckAsync(entry, file.FileName, onMain, others, ct, form);
             summary.Append(report.SummaryMarkdown);
             foreach (var warning in report.Warnings) WriteLine(stdout, $"warning: {warning}");
             return report.Problems;

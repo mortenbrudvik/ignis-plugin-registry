@@ -7,6 +7,7 @@ internal static class Program
           RegistryTool check [--base <ref>]
           RegistryTool add-version <owner/name> <tag>
           RegistryTool readme [--check]
+          RegistryTool format <file>...
           RegistryTool keygen --key-id <id>
           RegistryTool build-index --out <dir> [--sequence <n>]
           RegistryTool sign --index <file> --key-id <id>
@@ -26,6 +27,8 @@ internal static class Program
                 case "readme":
                     return args.Length == 1 || (args.Length == 2 && args[1] == "--check")
                         ? ReadmeCommand.Run("plugins", "README.md", args.Length == 2, Console.Out, Console.Error) : Usage2();
+                case "format":
+                    return args.Length > 1 ? FormatCommand.Run(args[1..], Console.Out, Console.Error) : Usage2();
                 case "keygen":
                     return Options(args[1..], ["--key-id"], [], out var kg)
                         ? IndexCommands.Keygen(kg["--key-id"], "keys", Console.Out, Console.Error) : Usage2();

@@ -9,6 +9,7 @@ jobs:
   # Runs the pull request's own code. Nothing in the other job trusts what this one leaves behind.
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,6 +27,7 @@ jobs:
   # the SDK that builds it or the PATH it runs with.
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,6 +40,7 @@ jobs:
           global-json-file: base/global.json
 
       - name: Build the checker from the base branch
+        id: build
         working-directory: base
         run: dotnet build tools/RegistryTool -c Release -o "$RUNNER_TEMP/tool"
 
@@ -78,6 +81,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_REF: ${{ github.base_ref }}
-        run: |
-          dotnet "$RUNNER_TEMP/tool/RegistryTool.dll" check --base "origin/$BASE_REF"
-          dotnet "$RUNNER_TEMP/tool/RegistryTool.dll" readme --check
+        run: dotnet "$RUNNER_TEMP/tool/RegistryTool.dll" check --base "origin/$BASE_REF"
+
+      # Runs even when a step above failed, so the author learns both at once; never with a checker that wasn't built.
+      - name: Check that the README table is up to date
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: pr
+        run: dotnet "$RUNNER_TEMP/tool/RegistryTool.dll" readme --check

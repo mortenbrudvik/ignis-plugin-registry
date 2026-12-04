@@ -97,10 +97,12 @@ public class WorkflowTests
         signStep.ShouldNotContain("upload");
     }
 
-    [Fact]
-    public void The_build_job_pins_every_action_to_a_commit()
+    [Theory]
+    [InlineData("build")]
+    [InlineData("deploy")]
+    public void Every_publish_job_pins_every_action_to_a_commit(string job)
     {
-        var uses = Regex.Matches(Job(Workflow("publish.yml"), "build"), @"uses: (\S+)").Select(m => m.Groups[1].Value).ToList();
+        var uses = Regex.Matches(Job(Workflow("publish.yml"), job), @"uses: (\S+)").Select(m => m.Groups[1].Value).ToList();
 
         uses.ShouldNotBeEmpty();
         foreach (var u in uses) u.ShouldMatch(@"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$");
@@ -127,5 +129,58 @@ public class WorkflowTests
         step.ShouldContain("shell: bash");
         step.ShouldContain("--name-only \"origin/$BASE_REF...HEAD\" > \"$RUNNER_TEMP/changed.z\"");
         step.ShouldContain("done < \"$RUNNER_TEMP/changed.z\"");
+    }
+
+    // Uploading the Pages artifact doesn't need it, and it would need pages: read in the signing job.
+    [Fact]
+    public void Publish_does_not_configure_pages() =>
+        Workflow("publish.yml").ShouldNotContain("configure-pages");
+
+    // Re-running an old run would publish an index with a lower sequence, which Ignis refuses.
+    [Fact]
+    public void Publish_signs_only_the_newest_commit_of_main()
+    {
+        var steps = Steps(Job(Workflow("publish.yml"), "build"));
+        var newest = Array.FindIndex(steps, s => s.Contains("git rev-parse HEAD") && s.Contains("git rev-parse origin/main"));
+        var index = Array.FindIndex(steps, s => s.Contains("build-index"));
+
+        newest.ShouldBeGreaterThanOrEqualTo(0);
+        newest.ShouldBeLessThan(index);
+        steps[newest].ShouldContain("This run is not on the newest commit of main; an older index is not published.");
+        steps[newest].ShouldContain("exit 1");
+    }
+
+    [Theory]
+    [InlineData("check.yml", "test", 15)]
+    [InlineData("check.yml", "check", 20)]
+    [InlineData("publish.yml", "build", 15)]
+    [InlineData("publish.yml", "deploy", 10)]
+    public void Every_job_has_a_time_limit(string file, string job, int minutes) =>
+        Job(Workflow(file), job).ShouldContain($"\n    timeout-minutes: {minutes}\n");
+
+    [Theory]
+    [InlineData("check.yml")]
+    [InlineData("publish.yml")]
+    public void No_job_is_without_a_time_limit(string file)
+    {
+        var text = Workflow(file);
+        var jobs = Regex.Matches(text[text.IndexOf("\njobs:\n", StringComparison.Ordinal)..], @"\n  ([\w-]+):\n").Select(m => m.Groups[1].Value).ToList();
+        jobs.ShouldNotBeEmpty();
+        foreach (var job in jobs) Job(text, job).ShouldContain("timeout-minutes:", customMessage: job);
+    }
+
+    // The README check runs even when the entry check fails (the author sees both), but only on a checker that was built.
+    [Fact]
+    public void Check_and_readme_check_are_separate_steps()
+    {
+        var steps = Steps(Job(Workflow("check.yml"), "check"));
+        var build = steps.Single(s => s.Contains("dotnet build tools/RegistryTool"));
+        var check = steps.Single(s => s.Contains("RegistryTool.dll\" check"));
+        var readme = steps.Single(s => s.Contains("RegistryTool.dll\" readme --check"));
+
+        build.ShouldContain("id: build");
+        check.ShouldNotContain("readme");
+        readme.ShouldContain("if: ${{ !cancelled() && steps.build.outcome == 'success' }}");
+        readme.ShouldContain("working-directory: pr");
     }
 }

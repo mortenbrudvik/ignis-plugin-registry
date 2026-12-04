@@ -6,6 +6,7 @@ internal static class Program
         Usage:
           RegistryTool check [--base <ref>]
           RegistryTool add-version <owner/name> <tag>
+          RegistryTool readme [--check]
           RegistryTool keygen --key-id <id>
           RegistryTool build-index --out <dir> [--sequence <n>]
           RegistryTool sign --index <file> --key-id <id>
@@ -22,6 +23,9 @@ internal static class Program
                     return await CheckAsync(args[1..]);
                 case "add-version":
                     return await AddVersionAsync(args[1..]);
+                case "readme":
+                    return args.Length == 1 || (args.Length == 2 && args[1] == "--check")
+                        ? ReadmeCommand.Run("plugins", "README.md", args.Length == 2, Console.Out, Console.Error) : Usage2();
                 case "keygen":
                     return Options(args[1..], ["--key-id"], [], out var kg)
                         ? IndexCommands.Keygen(kg["--key-id"], "keys", Console.Out, Console.Error) : Usage2();
@@ -116,9 +120,7 @@ internal static class Program
         {
             var result = await AddVersion.RunAsync(repo, tag, existing, otherIds, new GhReleaseSource(),
                 new GhAttestationVerifier(), new GhRepositoryInfo(), TimeProvider.System, CancellationToken.None);
-            Directory.CreateDirectory("plugins");
-            await File.WriteAllTextAsync(Path.Combine("plugins", result.Id + ".json"), EntryJson.Write(result));
-            UpdateReadme();
+            EntryWriter.Write("plugins", "README.md", result);
             Console.WriteLine($"Wrote plugins/{result.Id}.json (version {result.Versions[0].Version})");
             return 0;
         }
@@ -127,10 +129,5 @@ internal static class Program
             Console.Error.WriteLine(ex.Message);
             return 1;
         }
-    }
-
-    // Task 9 wires ReadmeTable here, to rewrite the README's plugin table after an entry changes.
-    private static void UpdateReadme()
-    {
     }
 }

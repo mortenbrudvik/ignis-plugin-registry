@@ -56,13 +56,17 @@ internal static class ReviewSummary
 
     // The one place a link is built. A link is made only from a repo and commits that look like themselves (an entry
     // with problems may hold anything); otherwise the text is shown as inert code, without a link.
-    private static string Link(string repo, string? kind, string? range)
+    internal static string Link(string repo, string? kind, string? range)
     {
         var path = kind is null ? "" : $"/{kind}/{range}";
-        var plain = System.Text.RegularExpressions.Regex.IsMatch(repo, @"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\z")
+        var plain = IsPlainRepo(repo)
             && System.Text.RegularExpressions.Regex.IsMatch(path, @"^(/(tree|compare)/[0-9a-f]{40}(\.\.\.[0-9a-f]{40})?)?\z");
         return plain ? $"https://github.com/{repo}{path}" : "`" + new string((repo + path).Select(c => char.IsControl(c) || c == '`' ? ' ' : c).ToArray()) + "`";
     }
+
+    /// <summary>True when the text is a clean <c>owner/name</c>, safe to put in a link.</summary>
+    internal static bool IsPlainRepo(string repo) =>
+        System.Text.RegularExpressions.Regex.IsMatch(repo, @"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\z");
 
     private static string Permissions(IReadOnlyList<string> permissions)
     {

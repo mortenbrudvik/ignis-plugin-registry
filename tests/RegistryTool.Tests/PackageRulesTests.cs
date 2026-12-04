@@ -369,4 +369,42 @@ public class PackageRulesTests
     public void Deeply_nested_json_is_refused_not_thrown() =>
         CheckFiles(Manifest(extra: ", \"x\": " + new string('[', 5000) + new string(']', 5000)), "weather.exe")
             .Problems.ShouldHaveSingleItem().ShouldContain("could not be read");
+
+    [Fact]
+    public void Manifest_with_utf8_bom_is_accepted()
+    {
+        var json = new byte[] { 0xEF, 0xBB, 0xBF }.Concat(Encoding.UTF8.GetBytes(FullManifest)).ToArray();
+
+        var r = Check(Zip(("plugin.json", json), ("weather.exe", Encoding.UTF8.GetBytes("x"))));
+
+        r.Problems.ShouldBeEmpty();
+        r.Manifest!.Name.ShouldBe("Weather");
+    }
+
+    private static byte[] ManifestOfSize(int size)
+    {
+        // Random base64 inside a description keeps the ZIP from compressing it past the ratio rule.
+        const string head = """{ "id": "a", "name": "A", "protocolVersion": 1, "run": { "command": "weather.exe" }, "description": " """;
+        const string tail = "\" }";
+        var pad = new byte[(size - head.Length - tail.Length) * 3 / 4 + 4];
+        new Random(2).NextBytes(pad);
+        var text = Convert.ToBase64String(pad)[..(size - head.Length - tail.Length)];
+        var bytes = Encoding.UTF8.GetBytes(head + text + tail);
+        bytes.Length.ShouldBe(size);
+        return bytes;
+    }
+
+    [Fact]
+    public void Manifest_of_exactly_1_MiB_is_not_too_large()
+    {
+        var r = Check(Zip(("plugin.json", ManifestOfSize(1_048_576)), ("weather.exe", Encoding.UTF8.GetBytes("x"))));
+
+        r.Problems.ShouldNotContain(p => p.Contains("larger than 1 MB"));
+        r.Problems.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Manifest_of_1_MiB_and_one_byte_is_too_large() =>
+        Check(Zip(("plugin.json", ManifestOfSize(1_048_577)), ("weather.exe", Encoding.UTF8.GetBytes("x"))))
+            .Problems.ShouldHaveSingleItem().ShouldContain("larger than 1 MB");
 }

@@ -31,6 +31,9 @@ internal static partial class ManifestRules
         Dto? dto;
         try
         {
+            // The stream overload Ignis uses skips a UTF-8 byte order mark; the byte overload does not.
+            if (json is [0xEF, 0xBB, 0xBF, ..])
+                json = json[3..];
             dto = JsonSerializer.Deserialize<Dto>(json, JsonOptions);
         }
         catch (JsonException ex)

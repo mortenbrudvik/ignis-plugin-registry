@@ -9,7 +9,7 @@ public class ProgramResolutionTests
     [Fact]
     public void Finds_the_program_in_the_second_path_entry()
     {
-        var found = ProcessRunner.Resolve("git", "/a:/b", "", false, Exists("/b/git"), ':');
+        var found = ProcessRunner.Resolve("git", "/a:/b", "", false, Exists(Path.Combine("/b", "git")), ':');
         found.ShouldBe(Path.Combine("/b", "git"));
     }
 

@@ -220,4 +220,71 @@ public class PackageRulesTests
     public void Entry_that_leaves_the_package_is_refused() =>
         Check(Zip(("plugin.json", Manifest()), ("weather.exe", "x"), ("../evil.txt", "x")))
             .Problems.ShouldContain(p => p.Contains("evil.txt"));
+
+    private static IReadOnlyList<string> Setting(string setting) =>
+        CheckFiles(Manifest(extra: ", \"settings\": [" + setting + "]"), "weather.exe").Problems;
+
+    [Theory]
+    [InlineData("""{ "key": "k", "type": "secret", "label": "K", "default": "x" }""", "cannot have a default")]
+    [InlineData("""{ "key": "k", "type": "button", "label": "K", "default": true }""", "cannot have a default")]
+    [InlineData("""{ "key": "k", "type": "string", "label": "K", "default": 5 }""", "wrong kind")]
+    [InlineData("""{ "key": "k", "type": "number", "label": "K", "default": "5" }""", "wrong kind")]
+    [InlineData("""{ "key": "k", "type": "bool", "label": "K", "default": "yes" }""", "wrong kind")]
+    [InlineData("""{ "key": "k", "type": "choice", "label": "K" }""", "choices")]
+    [InlineData("""{ "key": "k", "type": "choice", "label": "K", "choices": [] }""", "choices")]
+    [InlineData("""{ "key": "k", "type": "choice", "label": "K", "choices": ["a"], "default": "b" }""", "not one of its choices")]
+    [InlineData("""{ "key": "k", "type": "number", "label": "K", "min": 5, "max": 1 }""", "min above its max")]
+    [InlineData("""{ "key": "k", "type": "number", "label": "K", "min": 1, "max": 5, "default": 9 }""", "outside its min and max")]
+    [InlineData("""{ "key": "k", "type": "path", "label": "K", "pathKind": "disk" }""", "pathKind")]
+    [InlineData("""{ "key": "k", "type": "string", "label": "K" }, { "key": "K", "type": "string", "label": "L" }""", "two settings")]
+    [InlineData("""{ "key": "1k", "type": "string", "label": "K" }""", "key")]
+    [InlineData("""{ "key": "k", "type": "string" }""", "no label")]
+    [InlineData("""{ "key": "k", "label": "K" }""", "no type")]
+    [InlineData("null", "empty entry")]
+    public void Setting_rule_is_refused(string setting, string expected) =>
+        Setting(setting).ShouldContain(p => p.Contains(expected));
+
+    [Fact]
+    public void Good_settings_of_every_kind_are_fine() =>
+        Setting("""
+            { "key": "a", "type": "string", "label": "A", "default": "x" },
+            { "key": "b", "type": "number", "label": "B", "min": 1, "max": 5, "default": 3 },
+            { "key": "c", "type": "choice", "label": "C", "choices": ["x", "y"], "default": "y" },
+            { "key": "d", "type": "path", "label": "D", "pathKind": "folder" },
+            { "key": "e", "type": "bool", "label": "E", "default": false }
+            """).ShouldBeEmpty();
+
+    [Fact]
+    public void More_than_50_settings_is_refused() =>
+        Setting(string.Join(",", Enumerable.Range(0, 51).Select(i => $$"""{ "key": "k{{i}}", "type": "string", "label": "K" }""")))
+            .ShouldContain(p => p.Contains("more than 50"));
+
+    [Fact]
+    public void Unknown_startup_is_refused() =>
+        CheckFiles(Manifest(extra: ", \"startup\": \"later\""), "weather.exe").Problems.ShouldHaveSingleItem().ShouldContain("startup");
+
+    [Fact]
+    public void Missing_name_is_refused() =>
+        CheckFiles("""{ "id": "a", "protocolVersion": 1, "run": { "command": "a.exe" } }""", "a.exe")
+            .Problems.ShouldHaveSingleItem().ShouldContain("name");
+
+    [Fact]
+    public void Bad_id_is_refused() =>
+        CheckFiles("""{ "id": "..\\x", "name": "A", "protocolVersion": 1, "run": { "command": "a.exe" } }""", "a.exe")
+            .Problems.ShouldHaveSingleItem().ShouldContain("id");
+
+    [Theory]
+    [InlineData("\"PT10S\"", "under one minute")]
+    [InlineData("\"hourly\"", "ISO 8601")]
+    public void Items_refresh_rule_is_refused(string refresh, string expected) =>
+        CheckFiles(Manifest(extra: ", \"keyword\": \"k\", \"items\": { \"refresh\": " + refresh + " }"), "weather.exe")
+            .Problems.ShouldHaveSingleItem().ShouldContain(expected);
+
+    [Fact]
+    public void Items_of_the_wrong_shape_is_refused() =>
+        CheckFiles(Manifest(extra: ", \"items\": \"all\""), "weather.exe").Problems.ShouldHaveSingleItem().ShouldContain("plugin.json");
+
+    [Fact]
+    public void Batch_file_run_command_is_refused() =>
+        CheckFiles(Manifest("run.bat"), "run.bat").Problems.ShouldHaveSingleItem().ShouldContain(".exe");
 }

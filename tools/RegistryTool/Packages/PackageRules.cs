@@ -126,7 +126,7 @@ public static partial class PackageRules
         var settingTypes = (dto.Settings ?? []).Where(s => s?.Type is not null).Select(s => s!.Type!).Distinct().ToList();
         var snapshot = new ManifestSnapshot(
             dto.Name ?? "", dto.Description, dto.Author, dto.Keyword, dto.ProtocolVersion ?? 0, dto.MinIgnisVersion,
-            dto.Permissions ?? [], dto.Global, dto.Fallback, dto.Items is { ValueKind: JsonValueKind.Object }, settingTypes);
+            dto.Permissions ?? [], dto.Global, dto.Fallback, dto.Items is not null, settingTypes);
         return new PackageResult(dto.Id, dto.Version, snapshot, problems);
     }
 
@@ -228,42 +228,23 @@ public static partial class PackageRules
 
     private static void CheckItems(Dto dto, List<string> problems)
     {
-        if (dto.Items is not { } items || items.ValueKind == JsonValueKind.Null)
+        if (dto.Items is not { } items)
             return;
 
-        if (items.ValueKind != JsonValueKind.Object)
+        if (items.Refresh is not null)
         {
-            problems.Add("plugin.json: items must be an object.");
-            return;
-        }
-
-        var itemsGlobal = false;
-        foreach (var p in items.EnumerateObject())
-        {
-            if (string.Equals(p.Name, "global", StringComparison.OrdinalIgnoreCase))
-                itemsGlobal = p.Value.ValueKind == JsonValueKind.True;
-            else if (string.Equals(p.Name, "refresh", StringComparison.OrdinalIgnoreCase) && p.Value.ValueKind != JsonValueKind.Null)
+            try
             {
-                if (p.Value.ValueKind != JsonValueKind.String)
-                {
-                    problems.Add("plugin.json: items.refresh must be an ISO 8601 duration such as \"PT1H\".");
-                    continue;
-                }
-
-                var text = p.Value.GetString()!;
-                try
-                {
-                    if (System.Xml.XmlConvert.ToTimeSpan(text) < TimeSpan.FromMinutes(1))
-                        problems.Add($"plugin.json: items.refresh \"{text}\" is under one minute; ask for \"PT1M\" or longer.");
-                }
-                catch (FormatException)
-                {
-                    problems.Add($"plugin.json: items.refresh \"{text}\" is not an ISO 8601 duration such as \"PT1H\".");
-                }
+                if (System.Xml.XmlConvert.ToTimeSpan(items.Refresh) < TimeSpan.FromMinutes(1))
+                    problems.Add($"plugin.json: items.refresh \"{items.Refresh}\" is under one minute; ask for \"PT1M\" or longer.");
+            }
+            catch (FormatException)
+            {
+                problems.Add($"plugin.json: items.refresh \"{items.Refresh}\" is not an ISO 8601 duration such as \"PT1H\".");
             }
         }
 
-        if (string.IsNullOrEmpty(dto.Keyword) && !dto.Global && !itemsGlobal)
+        if (string.IsNullOrEmpty(dto.Keyword) && !dto.Global && !items.Global)
             problems.Add("plugin.json: items need a keyword or global: true, or they could never be searched.");
     }
 
@@ -296,7 +277,62 @@ public static partial class PackageRules
 
             if (string.IsNullOrWhiteSpace(s.Label))
                 problems.Add($"plugin.json: setting \"{s.Key}\" has no label.");
+
+            CheckSettingValues(s, problems);
         }
+    }
+
+    private static void CheckSettingValues(SettingDto s, List<string> problems)
+    {
+        var type = s.Type ?? "";
+        if (!KnownSettingTypes.Contains(type, StringComparer.Ordinal))
+            return; // already refused
+
+        string At(string what) => $"plugin.json: setting \"{s.Key}\" {what}.";
+        JsonElement? def = s.Default is { ValueKind: JsonValueKind.Null or JsonValueKind.Undefined } ? null : s.Default;
+
+        if (def is { } value)
+        {
+            if (type is "secret" or "button")
+                problems.Add(At($"is a {type} and cannot have a default"));
+            else
+            {
+                var fits = type switch
+                {
+                    "string" or "path" or "choice" => value.ValueKind == JsonValueKind.String,
+                    "number" => value.ValueKind == JsonValueKind.Number,
+                    _ => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
+                };
+                if (!fits)
+                {
+                    problems.Add(At($"has a default of the wrong kind for a {type}"));
+                    def = null;
+                }
+            }
+        }
+
+        if (type == "choice")
+        {
+            if (s.Choices is not { Count: > 0 })
+                problems.Add(At("is a choice and needs a non-empty \"choices\" list"));
+            else if (def is { ValueKind: JsonValueKind.String } chosen && !s.Choices.Contains(chosen.GetString()!, StringComparer.Ordinal))
+                problems.Add(At("has a default that is not one of its choices"));
+        }
+
+        if (type == "number")
+        {
+            if (s.Min > s.Max)
+                problems.Add(At("has a min above its max"));
+            if (def is { ValueKind: JsonValueKind.Number } number)
+            {
+                var n = number.GetDouble();
+                if (n < s.Min || n > s.Max)
+                    problems.Add(At("has a default outside its min and max"));
+            }
+        }
+
+        if (s.PathKind is not null && s.PathKind is not ("file" or "folder"))
+            problems.Add(At($"has a pathKind of \"{s.PathKind}\"; use \"file\" or \"folder\""));
     }
 
     private static string FormatSize(long bytes) =>
@@ -317,7 +353,7 @@ public static partial class PackageRules
         public bool Fallback { get; set; }
         public string? Startup { get; set; }
         public List<string>? Permissions { get; set; }
-        public JsonElement? Items { get; set; }
+        public ItemsDto? Items { get; set; }
         public List<SettingDto?>? Settings { get; set; }
     }
 
@@ -326,6 +362,18 @@ public static partial class PackageRules
         public string? Key { get; set; }
         public string? Type { get; set; }
         public string? Label { get; set; }
+        public JsonElement? Default { get; set; }
+        public List<string>? Choices { get; set; }
+        public double? Min { get; set; }
+        public double? Max { get; set; }
+        public string? PathKind { get; set; }
+    }
+
+    private sealed class ItemsDto
+    {
+        public string? Refresh { get; set; }
+        public bool Watch { get; set; }
+        public bool Global { get; set; }
     }
 
     private sealed class RunDto

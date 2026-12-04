@@ -93,7 +93,7 @@ public class EntryJsonTests
         else node["versions"]![0]!.AsObject().Remove(field);
 
         var ex = Should.Throw<InvalidDataException>(() => EntryJson.Read(node.ToJsonString()));
-        ex.Message.ShouldContain(field, Case.Insensitive);
+        ex.Message.ShouldContain($"'{field}'", Case.Insensitive);
     }
 
     [Fact]
@@ -101,7 +101,7 @@ public class EntryJsonTests
     {
         var text = Sample.Replace("\"id\": \"acme.weather\"", "\"id\": null");
 
-        Should.Throw<InvalidDataException>(() => EntryJson.Read(text)).Message.ShouldContain("id");
+        Should.Throw<InvalidDataException>(() => EntryJson.Read(text)).Message.ShouldContain("'id'");
     }
 
     [Fact]

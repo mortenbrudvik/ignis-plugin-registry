@@ -6,7 +6,7 @@ namespace Ignis.PluginRegistry;
 /// <summary>Reads and writes entry files in their one canonical form: camelCase, nulls written, 2-space indent, LF, trailing newline.</summary>
 public static class EntryJson
 {
-    // Source-generated, but with options the attribute can't express: plain-text escaping (so 'Don't' and 'für' stay
+    // Source-generated, but with options the attribute can't express: plain-text escaping (so 'Don't' and 'fÃ¼r' stay
     // as written) and the failure of a missing or null field that is not declared nullable.
     private static readonly EntryJsonContext Context = new(new JsonSerializerOptions(JsonSerializerDefaults.Web)
     {

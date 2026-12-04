@@ -8,8 +8,12 @@ public static partial class EntryRules
 {
     // Windows treats these as the device even with an extension ("con.tools"), so they can't be file names.
     [GeneratedRegex("^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\\..*)?\\z", RegexOptions.IgnoreCase)] private static partial Regex ReservedDeviceName();
-    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\z")] private static partial Regex IdPattern();
-    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\\z")] private static partial Regex RepoPattern();
+    // The one definition of each: ManifestRules checks plugin.json's id with IdPattern, and ReviewSummary decides with
+    // RepoPattern what may become a link.
+    /// <summary>Ignis's id rule: a letter or digit first, then letters, digits, '.', '_' and '-', at most 128 characters.</summary>
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\z")] internal static partial Regex IdPattern();
+    /// <summary>A plain <c>owner/name</c>.</summary>
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\\z")] internal static partial Regex RepoPattern();
     // Three numbers without leading zeros, so a version has one spelling ("1.2.3", never "01.2.3").
     [GeneratedRegex("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\z")] private static partial Regex VersionPattern();
     [GeneratedRegex("^[0-9a-f]{40}\\z")] private static partial Regex CommitPattern();

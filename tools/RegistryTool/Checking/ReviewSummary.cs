@@ -15,7 +15,8 @@ internal static class ReviewSummary
     // The words of the Ignis launcher's permission text, so the owner reads what the user will read.
     private const string SeesEverything = "Sees everything you type in Ignis.";
 
-    private static readonly Dictionary<string, string> Phrases = new(StringComparer.Ordinal)
+    // One phrase for each permission in ManifestRules.KnownPermissions, no more (a test keeps the two the same).
+    internal static readonly Dictionary<string, string> Phrases = new(StringComparer.Ordinal)
     {
         ["clipboard"] = "read and change the clipboard",
         ["paste"] = "paste into other apps",
@@ -77,8 +78,7 @@ internal static class ReviewSummary
     }
 
     /// <summary>True when the text is a clean <c>owner/name</c>, safe to put in a link.</summary>
-    internal static bool IsPlainRepo(string repo) =>
-        System.Text.RegularExpressions.Regex.IsMatch(repo, @"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\z");
+    internal static bool IsPlainRepo(string repo) => EntryRules.RepoPattern().IsMatch(repo);
 
     private static string Permissions(IReadOnlyList<string> permissions)
     {

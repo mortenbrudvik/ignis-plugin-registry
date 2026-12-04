@@ -11,8 +11,7 @@ internal static partial class ManifestRules
     internal static readonly string[] KnownPermissions = ["clipboard", "paste", "notifications", "launch", "network", "windows"];
     internal static readonly string[] KnownSettingTypes = ["string", "secret", "bool", "number", "choice", "path", "button"];
 
-    // The same patterns as Ignis's PluginManifest and PluginSetting.
-    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\z")] private static partial Regex IdPattern();
+    // The same patterns as Ignis's PluginManifest and PluginSetting. The id rule is EntryRules.IdPattern, shared with entries.
     [GeneratedRegex("^[A-Za-z][A-Za-z0-9_.-]{0,63}\\z")] private static partial Regex SettingKeyPattern();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -59,7 +58,7 @@ internal static partial class ManifestRules
 
     private static void CheckManifest(Dto dto, string folder, IReadOnlyList<string> names, List<string> problems)
     {
-        if (string.IsNullOrEmpty(dto.Id) || !IdPattern().IsMatch(dto.Id))
+        if (string.IsNullOrEmpty(dto.Id) || !EntryRules.IdPattern().IsMatch(dto.Id))
             problems.Add($"plugin.json: id \"{dto.Id}\" is not allowed; use letters, digits, '.', '_' and '-', start with a letter or digit, at most 128 characters.");
 
         if (string.IsNullOrWhiteSpace(dto.Name))

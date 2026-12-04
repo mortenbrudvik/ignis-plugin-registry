@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <None Include="Fixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\contract\*" CopyToOutputDirectory="PreserveNewest" LinkBase="Fixtures\contract" />
   </ItemGroup>
 
   <ItemGroup>

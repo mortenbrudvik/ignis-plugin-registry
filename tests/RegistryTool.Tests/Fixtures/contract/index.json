@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "sequence": 42,
+  "generated": "2026-12-10T08:00:00Z",
+  "expires": "2027-01-09T08:00:00Z",
+  "plugins": [
+    {
+      "id": "acme.weather",
+      "repo": "acme/ignis-weather",
+      "license": "MIT",
+      "withdrawn": null,
+      "versions": [
+        {
+          "version": "0.3.1",
+          "tag": "v0.3.1",
+          "commit": "3f2a9c1d5e7b4a6089c1d2e3f4a5b6c7d8e9f001",
+          "url": "https://github.com/acme/ignis-weather/releases/download/v0.3.1/acme.weather-0.3.1.zip",
+          "sha256": "9b74c9897bac770ffc029102a200c5de3b2f1a6d8e4c5b7a90183746f5e2d1c0",
+          "size": 48213,
+          "added": "2026-12-01",
+          "withdrawn": null,
+          "manifest": {
+            "name": "Weather",
+            "description": "Shows the weather for a city.",
+            "author": "Acme",
+            "keyword": "wx",
+            "protocolVersion": 1,
+            "minIgnisVersion": "1.20.0",
+            "permissions": [
+              "network",
+              "clipboard"
+            ],
+            "global": false,
+            "fallback": true,
+            "itemSource": false,
+            "settingTypes": [
+              "string",
+              "secret",
+              "choice"
+            ]
+          }
+        },
+        {
+          "version": "0.3.0",
+          "tag": "v0.3.0",
+          "commit": "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678",
+          "url": "https://github.com/acme/ignis-weather/releases/download/v0.3.0/acme.weather-0.3.0.zip",
+          "sha256": "5d41402abc4b2a76b9719d911017c592e7a3b1c9d8f6e4a2b0c8d6f4e2a0b8c6",
+          "size": 47990,
+          "added": "2026-11-20",
+          "withdrawn": "Crashes on start with some Windows languages; use 0.3.1.",
+          "manifest": {
+            "name": "Weather",
+            "description": "Shows the weather for a city.",
+            "author": "Acme",
+            "keyword": "wx",
+            "protocolVersion": 1,
+            "minIgnisVersion": "1.20.0",
+            "permissions": [
+              "network",
+              "clipboard"
+            ],
+            "global": false,
+            "fallback": true,
+            "itemSource": false,
+            "settingTypes": [
+              "string",
+              "secret",
+              "choice"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "jane.quicknotes",
+      "repo": "jane-doe/ignis-quick-notes",
+      "license": "Apache-2.0",
+      "withdrawn": null,
+      "versions": [
+        {
+          "version": "1.0.0",
+          "tag": "v1.0.0",
+          "commit": "00112233445566778899aabbccddeeff00112233",
+          "url": "https://github.com/jane-doe/ignis-quick-notes/releases/download/v1.0.0/jane.quicknotes-1.0.0.zip",
+          "sha256": "c3fcd3d76192e4007dfb496cca67e13b1f2e3d4c5b6a79880918273645f4e3d2",
+          "size": 120456,
+          "added": "2026-12-03",
+          "withdrawn": null,
+          "manifest": {
+            "name": "Quick Notes",
+            "description": "Keeps notes you can search.",
+            "author": "Jane Doe",
+            "keyword": "note",
+            "protocolVersion": 1,
+            "minIgnisVersion": "1.19.0",
+            "permissions": [
+              "files"
+            ],
+            "global": true,
+            "fallback": false,
+            "itemSource": true,
+            "settingTypes": [
+              "bool",
+              "path"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

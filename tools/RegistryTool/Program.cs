@@ -6,6 +6,10 @@ internal static class Program
         Usage:
           RegistryTool check [--base <ref>]
           RegistryTool add-version <owner/name> <tag>
+          RegistryTool keygen --key-id <id>
+          RegistryTool build-index --out <dir> [--sequence <n>]
+          RegistryTool sign --index <file> --key-id <id>
+          RegistryTool verify --index <file> --keys <dir>
         """;
 
     private static async Task<int> Main(string[] args)
@@ -18,6 +22,22 @@ internal static class Program
                     return await CheckAsync(args[1..]);
                 case "add-version":
                     return await AddVersionAsync(args[1..]);
+                case "keygen":
+                    return Options(args[1..], ["--key-id"], [], out var kg)
+                        ? IndexCommands.Keygen(kg["--key-id"], "keys", Console.Out, Console.Error) : Usage2();
+                case "build-index":
+                    if (!Options(args[1..], ["--out"], ["--sequence"], out var bi)
+                        || (bi.ContainsKey("--sequence") && !long.TryParse(bi["--sequence"], out _)))
+                        return Usage2();
+                    return await IndexCommands.BuildIndexAsync("plugins", bi["--out"],
+                        bi.TryGetValue("--sequence", out var seq) ? long.Parse(seq) : null,
+                        TimeProvider.System, Console.Error, CancellationToken.None);
+                case "sign":
+                    return Options(args[1..], ["--index", "--key-id"], [], out var sg)
+                        ? IndexCommands.Sign(sg["--index"], sg["--key-id"], Console.Error) : Usage2();
+                case "verify":
+                    return Options(args[1..], ["--index", "--keys"], [], out var vf)
+                        ? IndexCommands.Verify(vf["--index"], vf["--keys"], Console.Error) : Usage2();
                 default:
                     Console.Error.WriteLine(Usage);
                     return 2;
@@ -29,6 +49,25 @@ internal static class Program
             Console.Error.WriteLine($"RegistryTool failed: {ex.Message}");
             return 1;
         }
+    }
+
+    private static int Usage2()
+    {
+        Console.Error.WriteLine(Usage);
+        return 2;
+    }
+
+    // "--name value" pairs: every required name once, optional ones at most once, nothing else.
+    private static bool Options(string[] args, string[] required, string[] optional, out Dictionary<string, string> values)
+    {
+        values = new Dictionary<string, string>();
+        for (var i = 0; i < args.Length; i += 2)
+        {
+            if (i + 1 >= args.Length || !(required.Contains(args[i]) || optional.Contains(args[i])) || values.ContainsKey(args[i]))
+                return false;
+            values[args[i]] = args[i + 1];
+        }
+        return required.All(values.ContainsKey);
     }
 
     private static async Task<int> CheckAsync(string[] args)

@@ -3,29 +3,37 @@ namespace Ignis.PluginRegistry;
 /// <summary>The entry files in a plugins folder, as add-version needs them.</summary>
 public static class EntryFolder
 {
+    /// <summary>Every entry file in the folder, in file name order. An unreadable file stops the command: skipping it would hide an entry.</summary>
+    public static IReadOnlyList<(string FileName, RegistryEntry Entry)> LoadAll(string pluginsDir)
+    {
+        var loaded = new List<(string, RegistryEntry)>();
+        var files = Directory.Exists(pluginsDir) ? Directory.GetFiles(pluginsDir, "*.json").Order(StringComparer.Ordinal) : Enumerable.Empty<string>();
+        foreach (var path in files)
+        {
+            var name = Path.GetFileName(path);
+            try
+            {
+                loaded.Add((name, EntryJson.Read(File.ReadAllText(path))));
+            }
+            catch (InvalidDataException ex)
+            {
+                throw new InvalidOperationException($"plugins/{name} is not valid: {ex.Message}");
+            }
+        }
+        return loaded;
+    }
+
     /// <summary>
     /// The entry that names <paramref name="repo"/> (null if none) and the ids (file name stems) of all the others.
-    /// An unreadable file or two files naming one repo stop the command: skipping either would hide an entry.
+    /// Two files naming one repo stop the command, as an unreadable file does.
     /// </summary>
     public static (RegistryEntry? Existing, IReadOnlyCollection<string> OtherIds) Lookup(string pluginsDir, string repo)
     {
         RegistryEntry? existing = null;
         string? existingFile = null;
         var otherIds = new List<string>();
-        var files = Directory.Exists(pluginsDir) ? Directory.GetFiles(pluginsDir, "*.json").Order(StringComparer.Ordinal) : Enumerable.Empty<string>();
-        foreach (var path in files)
+        foreach (var (name, entry) in LoadAll(pluginsDir))
         {
-            var name = Path.GetFileName(path);
-            RegistryEntry entry;
-            try
-            {
-                entry = EntryJson.Read(File.ReadAllText(path));
-            }
-            catch (InvalidDataException ex)
-            {
-                throw new InvalidOperationException($"plugins/{name} is not valid: {ex.Message}");
-            }
-
             if (string.Equals(entry.Repo, repo, StringComparison.OrdinalIgnoreCase))
             {
                 if (existingFile is not null)
@@ -34,7 +42,7 @@ public static class EntryFolder
                 existingFile = name;
             }
             else
-                otherIds.Add(Path.GetFileNameWithoutExtension(path));
+                otherIds.Add(Path.GetFileNameWithoutExtension(name));
         }
         return (existing, otherIds);
     }

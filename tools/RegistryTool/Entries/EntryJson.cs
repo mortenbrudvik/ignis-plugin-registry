@@ -30,9 +30,14 @@ public static class EntryJson
         }
     }
 
+    /// <summary>The index document in the same form as an entry file, so each plugin in it has exactly its entry file's shape.</summary>
+    internal static string WriteIndex(IndexDocument index) =>
+        JsonSerializer.Serialize(index, Context.IndexDocument).Replace("\r\n", "\n") + "\n";
+
     public static string Write(RegistryEntry entry) =>
         JsonSerializer.Serialize(entry, Context.RegistryEntry).Replace("\r\n", "\n") + "\n";
 }
 
 [JsonSerializable(typeof(RegistryEntry))]
+[JsonSerializable(typeof(IndexDocument))]
 internal sealed partial class EntryJsonContext : JsonSerializerContext;

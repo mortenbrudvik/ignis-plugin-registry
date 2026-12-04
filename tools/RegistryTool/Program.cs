@@ -20,15 +20,11 @@ internal static class Program
                     return 2;
             }
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex)
         {
-            Console.Error.WriteLine($"RegistryTool: {ex.Message}");
-            return 2;
-        }
-        catch (OperationCanceledException)
-        {
-            Console.Error.WriteLine("RegistryTool: a command took too long and was stopped.");
-            return 2;
+            // Last resort: a failure of the tool itself is exit 1, never an unhandled crash; 2 is for usage.
+            Console.Error.WriteLine($"RegistryTool failed: {ex.Message}");
+            return 1;
         }
     }
 

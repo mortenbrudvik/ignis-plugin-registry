@@ -13,41 +13,96 @@ public static class CheckCommand
         var summary = new StringBuilder();
         var failed = false;
 
-        foreach (var file in changed)
+        try
         {
-            var stem = Path.GetFileNameWithoutExtension(file.FileName);
-            if (file.Content is null)
+            foreach (var file in changed)
             {
-                summary.Append(ReviewSummary.Removed(stem));
-                continue;
-            }
+                var stem = Path.GetFileNameWithoutExtension(file.FileName);
+                var problems = new List<string>();
 
-            IReadOnlyList<string> problems;
-            try
-            {
-                var entry = EntryJson.Read(file.Content);
-                var onMain = file.OnMainContent is null ? null : TryRead(file.OnMainContent);
-                var others = ids.Where(i => !string.Equals(i, stem, StringComparison.Ordinal)).ToList();
-                var report = await checker.CheckAsync(entry, file.FileName, onMain, others, ct);
-                summary.Append(report.SummaryMarkdown);
-                problems = report.Problems;
-                foreach (var warning in report.Warnings) stdout.WriteLine($"warning: {warning}");
-            }
-            catch (InvalidDataException ex)
-            {
-                problems = [$"plugins/{file.FileName}: {ex.Message}"];
-                summary.Append("## ").Append(ReviewSummary.Escape(stem)).Append("\n\n**Problems:**\n\n- ")
-                    .Append(ReviewSummary.Escape(problems[0])).Append("\n\n");
-            }
+                if (file.Problem is not null)
+                {
+                    problems.Add($"plugins/{file.FileName}: {file.Problem}");
+                    summary.Append("## ").Append(ReviewSummary.Escape(file.FileName)).Append("\n\n");
+                    AppendProblems(summary, problems);
+                }
+                else if (file.Content is null)
+                {
+                    summary.Append(ReviewSummary.Removed(stem));
+                    continue;
+                }
+                else
+                {
+                    problems.AddRange(await CheckFileAsync(file, stem, ids, checker, summary, stdout, ct));
+                }
 
-            foreach (var problem in problems) stdout.WriteLine(problem);
-            failed |= problems.Count > 0;
+                foreach (var problem in problems) stdout.WriteLine(problem);
+                failed |= problems.Count > 0;
+            }
+        }
+        finally
+        {
+            WriteSummary(summaryPath, summary.ToString(), stdout);
         }
 
-        if (summaryPath is not null && summary.Length > 0)
-            await File.AppendAllTextAsync(summaryPath, summary.ToString(), new UTF8Encoding(false), ct);
-
         return failed ? 1 : 0;
+    }
+
+    private static async Task<IReadOnlyList<string>> CheckFileAsync(
+        ChangedEntry file, string stem, IReadOnlyCollection<string> ids, EntryChecker checker,
+        StringBuilder summary, TextWriter stdout, CancellationToken ct)
+    {
+        RegistryEntry entry;
+        try
+        {
+            entry = EntryJson.Read(file.Content!);
+        }
+        catch (InvalidDataException ex)
+        {
+            summary.Append("## ").Append(ReviewSummary.Escape(stem)).Append("\n\n");
+            return Failed(summary, $"plugins/{file.FileName}: {ex.Message}");
+        }
+
+        try
+        {
+            var onMain = file.OnMainContent is null ? null : TryRead(file.OnMainContent);
+            var others = ids.Where(i => !string.Equals(i, stem, StringComparison.Ordinal)).ToList();
+            var report = await checker.CheckAsync(entry, file.FileName, onMain, others, ct);
+            summary.Append(report.SummaryMarkdown);
+            foreach (var warning in report.Warnings) stdout.WriteLine($"warning: {warning}");
+            return report.Problems;
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            summary.Append("## ").Append(ReviewSummary.Escape(stem)).Append("\n\n");
+            return Failed(summary, $"plugins/{file.FileName}: the check failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private static IReadOnlyList<string> Failed(StringBuilder summary, string problem)
+    {
+        AppendProblems(summary, [problem]);
+        return [problem];
+    }
+
+    private static void AppendProblems(StringBuilder summary, IReadOnlyList<string> problems)
+    {
+        summary.Append("**Problems:**\n\n");
+        foreach (var p in problems) summary.Append("- ").Append(ReviewSummary.Escape(p)).Append('\n');
+        summary.Append('\n');
+    }
+
+    private static void WriteSummary(string? path, string text, TextWriter stdout)
+    {
+        if (path is null || text.Length == 0) return;
+        try
+        {
+            File.AppendAllText(path, text, new UTF8Encoding(false));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            stdout.WriteLine($"warning: the summary could not be written to {path}: {ex.Message}");
+        }
     }
 
     // The entry on main was checked when it was merged; if it can't be read now, treat the file as new.

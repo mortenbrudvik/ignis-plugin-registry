@@ -65,5 +65,26 @@ public class CheckCommandTests
         var (exit, output, _) = await Run(new ChangedEntry("other.json", entry, null));
         exit.ShouldBe(1);
         output.ShouldContain("plugins/other.json: ");
+        output.ShouldContain("must equal the file name");
+    }
+
+    [Fact]
+    public async Task A_file_that_is_not_an_entry_is_a_problem()
+    {
+        var (exit, output, _) = await Run(new ChangedEntry("notes.txt", "x", null, GitEntrySource.NotAnEntry));
+        exit.ShouldBe(1);
+        output.ShouldContain("plugins/notes.txt: Only plugins/<id>.json files belong in plugins/.");
+    }
+
+    [Fact]
+    public async Task Summary_is_written_even_when_a_later_file_makes_the_checker_throw()
+    {
+        var entry = EntryJson.Write(EntryRulesTests.Entry() with { Id = "other" });
+        var (exit, output, summary) = await Run(
+            new ChangedEntry("gone.json", null, "{}"),
+            new ChangedEntry("other.json", entry, null));
+        summary.ShouldContain("removed");
+        exit.ShouldBe(1);
+        output.ShouldContain("plugins/other.json: ");
     }
 }

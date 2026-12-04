@@ -24,7 +24,7 @@ internal static class ReviewSummary
     {
         var sb = new StringBuilder();
         sb.Append("## ").Append(Escape(entry.Id)).Append(onMain is null ? " (new plugin)" : "").Append("\n\n");
-        sb.Append("Repository: https://github.com/").Append(entry.Repo).Append("  \nLicense: ").Append(Escape(entry.License)).Append("\n\n");
+        sb.Append("Repository: ").Append(Link(entry.Repo, null, null)).Append("  \nLicense: ").Append(Escape(entry.License)).Append("\n\n");
 
         var previous = Newest(onMain);
         foreach (var v in newVersions)
@@ -36,10 +36,10 @@ internal static class ReviewSummary
             if (m.Author is not null) sb.Append("- Author: ").Append(Escape(m.Author)).Append('\n');
             if (m.Global || m.Fallback) sb.Append("- ").Append(SeesEverything).Append('\n');
             sb.Append("- ").Append(Permissions(m.Permissions)).Append('\n');
-            sb.Append("- Source: https://github.com/").Append(entry.Repo).Append("/tree/").Append(v.Commit).Append('\n');
+            sb.Append("- Source: ").Append(Link(entry.Repo, "tree", v.Commit)).Append('\n');
             if (previous is not null)
-                sb.Append("- Changes since ").Append(Escape(previous.Version)).Append(": https://github.com/").Append(entry.Repo)
-                    .Append("/compare/").Append(previous.Commit).Append("...").Append(v.Commit).Append('\n');
+                sb.Append("- Changes since ").Append(Escape(previous.Version)).Append(": ")
+                    .Append(Link(entry.Repo, "compare", previous.Commit + "..." + v.Commit)).Append('\n');
             sb.Append('\n');
         }
 
@@ -54,12 +54,14 @@ internal static class ReviewSummary
     /// <summary>The summary line for an entry file a pull request deletes.</summary>
     public static string Removed(string id) => $"## {Escape(id)}\n\nThe entry was removed.\n\n";
 
-    // A link is made only from a repo and commits that look like themselves (an entry with problems may hold anything).
-    private static string Link(string repo, string path)
+    // The one place a link is built. A link is made only from a repo and commits that look like themselves (an entry
+    // with problems may hold anything); otherwise the text is shown as inert code, without a link.
+    private static string Link(string repo, string? kind, string? range)
     {
-        var plain = System.Text.RegularExpressions.Regex.IsMatch(repo, "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$")
+        var path = kind is null ? "" : $"/{kind}/{range}";
+        var plain = System.Text.RegularExpressions.Regex.IsMatch(repo, @"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$")
             && System.Text.RegularExpressions.Regex.IsMatch(path, @"^(/(tree|compare)/[0-9a-f]{40}(\.\.\.[0-9a-f]{40})?)?$");
-        return plain ? $"https://github.com/{repo}{path}" : "(not a valid repository or commit)";
+        return plain ? $"https://github.com/{repo}{path}" : "`" + new string((repo + path).Select(c => char.IsControl(c) || c == '`' ? ' ' : c).ToArray()) + "`";
     }
 
     private static string Permissions(IReadOnlyList<string> permissions)
@@ -93,6 +95,8 @@ internal static class ReviewSummary
     /// <summary>Makes text written by a stranger inert: markdown punctuation is escaped, HTML is turned into entities, lines are joined.</summary>
     internal static string Escape(string text)
     {
+        // Stop GitHub from turning stranger text into links and mentions.
+        text = text.Replace("@", "@\u200B").Replace("://", ":/\u200B/").Replace("www.", "www\u200B.");
         var sb = new StringBuilder(text.Length);
         foreach (var c in text)
         {

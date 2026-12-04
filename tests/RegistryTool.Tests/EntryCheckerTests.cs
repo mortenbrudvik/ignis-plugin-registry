@@ -44,6 +44,7 @@ public class EntryCheckerTests
         public List<string> Downloads { get; } = [];
         public long LastMax { get; private set; }
         public bool Fail { get; set; }
+        public Exception? Throws { get; set; }
 
         public Task<ReleaseLookup> FindZipAsync(string repo, string tag, CancellationToken ct) =>
             Task.FromResult(new ReleaseLookup(null, "not used"));
@@ -52,23 +53,25 @@ public class EntryCheckerTests
         {
             Downloads.Add(url);
             LastMax = maxBytes;
+            if (Throws is not null) throw Throws;
             if (Fail) throw new InvalidOperationException("The download failed.");
             File.WriteAllBytes(path, zip);
             return Task.CompletedTask;
         }
     }
 
-    private sealed class FakeAttestations(AttestationResult result) : IAttestationVerifier
+    private sealed class FakeAttestations(AttestationResult result, Exception? throws = null) : IAttestationVerifier
     {
-        public Task<AttestationResult> VerifyAsync(string zipPath, string repo, CancellationToken ct) => Task.FromResult(result);
+        public Task<AttestationResult> VerifyAsync(string zipPath, string repo, CancellationToken ct) =>
+            throws is null ? Task.FromResult(result) : throw throws;
     }
 
     private static AttestationResult Good(string commit = "b") =>
         new(true, new string(commit[0], 40), "refs/tags/v0.3.0", null);
 
     private static Task<CheckReport> Run(RegistryEntry entry, byte[]? zip = null, AttestationResult? att = null,
-        RegistryEntry? onMain = null, FakeReleases? releases = null) =>
-        new EntryChecker(releases ?? new FakeReleases(zip ?? ZipBytes()), new FakeAttestations(att ?? Good()))
+        RegistryEntry? onMain = null, FakeReleases? releases = null, Exception? attestationThrows = null) =>
+        new EntryChecker(releases ?? new FakeReleases(zip ?? ZipBytes()), new FakeAttestations(att ?? Good(), attestationThrows))
             .CheckAsync(entry, "acme.weather.json", onMain, None, CancellationToken.None);
 
     [Fact]
@@ -226,5 +229,73 @@ public class EntryCheckerTests
         report.SummaryMarkdown.ShouldNotContain("<img");
         report.SummaryMarkdown.ShouldNotContain("[a](http://evil)");
         report.SummaryMarkdown.ShouldNotContain("*bold*");
+    }
+
+    [Fact]
+    public async Task Malformed_repo_and_commit_never_become_links()
+    {
+        var zip = ZipBytes();
+        var v = VersionFor(zip) with { Commit = "abc)\n[x](http://e.example)" };
+        var report = await Run(EntryOf(v) with { Repo = "evil/x)\n<img src=x>" }, zip);
+
+        report.Problems.ShouldNotBeEmpty();
+        report.SummaryMarkdown.ShouldNotContain("https://github.com/evil");
+        report.SummaryMarkdown.ShouldContain("- Source: `");
+    }
+
+    [Fact]
+    public async Task Autolinks_and_mentions_in_stranger_text_are_defused()
+    {
+        var zip = ZipBytes();
+        var v = VersionFor(zip);
+        var evil = v with { Manifest = v.Manifest with { Description = "see http://evil.example and www.evil.example @octocat" } };
+        var report = await Run(EntryOf(evil), zip);
+
+        report.SummaryMarkdown.ShouldNotContain("http://evil");
+        report.SummaryMarkdown.ShouldNotContain("www.evil");
+        report.SummaryMarkdown.ShouldNotContain("@octocat");
+    }
+
+    [Theory]
+    [InlineData(typeof(HttpRequestException))]
+    [InlineData(typeof(IOException))]
+    public async Task Download_that_throws_is_a_problem_and_the_summary_still_comes(Type type)
+    {
+        var zip = ZipBytes();
+        var releases = new FakeReleases(zip) { Throws = (Exception)Activator.CreateInstance(type, "boom")! };
+        var report = await Run(EntryOf(VersionFor(zip)), zip, releases: releases);
+
+        report.Problems.ShouldContain(p => p.Contains("acme.weather-0.3.0.zip") && p.Contains("boom"));
+        report.SummaryMarkdown.ShouldContain("acme.weather");
+    }
+
+    [Fact]
+    public async Task Attestation_verifier_that_throws_is_a_problem()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip, attestationThrows: new InvalidDataException("bad json"));
+        report.Problems.ShouldContain(p => p.Contains("bad json") && p.Contains("acme.weather-0.3.0.zip"));
+        report.SummaryMarkdown.ShouldContain("Version 0.3.0");
+    }
+
+    [Fact]
+    public async Task Editing_an_old_version_is_a_problem_even_when_a_new_one_is_added()
+    {
+        var zip = ZipBytes();
+        var old = VersionFor(zip, "0.2.0", "a");
+        var releases = new FakeReleases(zip);
+        var report = await Run(EntryOf(old with { Sha256 = new string('e', 64) }, VersionFor(zip)), zip, releases: releases, onMain: EntryOf(old));
+
+        report.Problems.ShouldContain(p => p.Contains("0.2.0") && p.Contains("sha256"));
+        releases.Downloads.ShouldNotContain(u => u.Contains("v0.2.0"));
+    }
+
+    [Fact]
+    public async Task Removing_an_old_version_is_a_problem()
+    {
+        var zip = ZipBytes();
+        var old = VersionFor(zip, "0.2.0", "a");
+        var report = await Run(EntryOf(VersionFor(zip)), zip, onMain: EntryOf(old));
+        report.Problems.ShouldContain(p => p.Contains("0.2.0") && p.Contains("can't be removed"));
     }
 }

@@ -1,7 +1,10 @@
 namespace Ignis.PluginRegistry;
 
-/// <summary>An entry file a pull request touches. <see cref="Content"/> is null when the file is deleted; <see cref="OnMainContent"/> is null for a new file.</summary>
-public sealed record ChangedEntry(string FileName, string? Content, string? OnMainContent);
+/// <summary>
+/// A file a pull request touches under <c>plugins/</c>. <see cref="Content"/> is null when the file is deleted;
+/// <see cref="OnMainContent"/> is null for a new file; <see cref="Problem"/> is set for a file that doesn't belong there.
+/// </summary>
+public sealed record ChangedEntry(string FileName, string? Content, string? OnMainContent, string? Problem = null);
 
 /// <summary>Where <c>check</c> learns what the pull request changed. The real one asks git; tests use fakes.</summary>
 public interface IEntrySource
@@ -12,9 +15,26 @@ public interface IEntrySource
     Task<IReadOnlyCollection<string>> OtherIdsAsync(CancellationToken ct);
 }
 
+/// <summary>What <c>git show &lt;rev&gt;:&lt;path&gt;</c> said: the content, that the path isn't in that revision, or a real failure.</summary>
+public sealed record ShowResult(string? Content, bool Absent, string? Error)
+{
+    public static ShowResult Map(int exitCode, string stdout, string stderr)
+    {
+        if (exitCode == 0) return new ShowResult(stdout, false, null);
+        // git says these for a path that isn't in the revision; anything else (bad revision, broken repository) is an error.
+        if (stderr.Contains("does not exist in", StringComparison.Ordinal)
+            || stderr.Contains("exists on disk, but not in", StringComparison.Ordinal))
+            return new ShowResult(null, true, null);
+        var detail = stderr.Trim();
+        return new ShowResult(null, false, $"git show failed (exit code {exitCode})" + (detail.Length > 0 ? $": {detail}" : "."));
+    }
+}
+
 /// <summary>Asks git, in the current directory.</summary>
 public sealed class GitEntrySource : IEntrySource
 {
+    public const string NotAnEntry = "Only plugins/<id>.json files belong in plugins/.";
+
     public async Task<IReadOnlyList<ChangedEntry>> ChangedAsync(string baseRef, CancellationToken ct)
     {
         if (baseRef.StartsWith('-')) throw new InvalidOperationException("The base ref must not start with \"-\".");
@@ -24,13 +44,21 @@ public sealed class GitEntrySource : IEntrySource
             throw new InvalidOperationException($"git diff failed: {diff.Stderr.Trim()}");
 
         var changed = new List<ChangedEntry>();
-        foreach (var path in Lines(diff.Stdout).Where(IsEntryPath))
+        foreach (var path in ChangedPaths(diff.Stdout))
         {
-            var now = await GitAsync(ct, "show", $"HEAD:{path}");
-            var before = await GitAsync(ct, "show", $"{baseRef}:{path}");
-            changed.Add(new ChangedEntry(path["plugins/".Length..],
-                now.ExitCode == 0 ? now.Stdout : null,
-                before.ExitCode == 0 ? before.Stdout : null));
+            var name = path["plugins/".Length..];
+            var now = await ShowAsync(ct, $"HEAD:{path}");
+            var before = await ShowAsync(ct, $"{baseRef}:{path}");
+            if (now.Error is not null || before.Error is not null)
+                throw new InvalidOperationException($"plugins/{name}: {now.Error ?? before.Error}");
+
+            if (!IsEntryPath(path))
+            {
+                // A deleted stray file is fine; one that is still there doesn't belong.
+                if (!now.Absent) changed.Add(new ChangedEntry(name, now.Content, before.Content, NotAnEntry));
+                continue;
+            }
+            changed.Add(new ChangedEntry(name, now.Content, before.Content));
         }
         return changed;
     }
@@ -40,16 +68,28 @@ public sealed class GitEntrySource : IEntrySource
         var tree = await GitAsync(ct, "-c", "core.quotepath=false", "ls-tree", "--name-only", "HEAD", "plugins/");
         if (tree.ExitCode != 0)
             throw new InvalidOperationException($"git ls-tree failed: {tree.Stderr.Trim()}");
-        return Lines(tree.Stdout).Where(IsEntryPath).Select(p => Path.GetFileNameWithoutExtension(p)).ToList();
+        return Lines(tree.Stdout).Where(IsEntryPath).Select(p => p["plugins/".Length..^".json".Length]).ToList();
     }
 
-    private static bool IsEntryPath(string path) =>
+    /// <summary><c>plugins/&lt;name&gt;.json</c>: directly in plugins/, ending in exactly ".json", with a name.</summary>
+    public static bool IsEntryPath(string path) =>
         path.StartsWith("plugins/", StringComparison.Ordinal)
         && path.EndsWith(".json", StringComparison.Ordinal)
+        && path.Length > "plugins/.json".Length
         && path.IndexOf('/', "plugins/".Length) < 0;
+
+    /// <summary>The paths under plugins/ from <c>git diff --name-only</c>, entry files and strays alike.</summary>
+    public static IReadOnlyList<string> ChangedPaths(string diffOutput) =>
+        Lines(diffOutput).Where(p => p.StartsWith("plugins/", StringComparison.Ordinal)).ToList();
 
     private static IEnumerable<string> Lines(string text) =>
         text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    private static async Task<ShowResult> ShowAsync(CancellationToken ct, string spec)
+    {
+        var (exit, stdout, stderr) = await GitAsync(ct, "show", spec);
+        return ShowResult.Map(exit, stdout, stderr);
+    }
 
     private static async Task<(int ExitCode, string Stdout, string Stderr)> GitAsync(CancellationToken ct, params string[] args)
     {

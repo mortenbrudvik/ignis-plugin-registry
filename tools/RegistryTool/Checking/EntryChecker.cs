@@ -29,7 +29,17 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
         if (problems.Count == 0)
         {
             foreach (var version in newVersions)
-                problems.AddRange(await CheckVersionAsync(entry, version, file, ct));
+            {
+                try
+                {
+                    problems.AddRange(await CheckVersionAsync(entry, version, file, ct));
+                }
+                catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+                {
+                    // Whatever a stranger's package or the network does, it is a finding, not a crash.
+                    problems.Add($"{file}: version {version.Version}: checking {version.Url} failed: {ex.GetType().Name}: {ex.Message}");
+                }
+            }
         }
 
         var summary = ReviewSummary.Build(entry, onMain, newVersions, problems, warnings);

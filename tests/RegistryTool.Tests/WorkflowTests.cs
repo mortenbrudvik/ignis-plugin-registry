@@ -117,4 +117,15 @@ public class WorkflowTests
         build.ShouldBeLessThan(sign);
         steps.Where(s => s.Contains("dotnet run")).ShouldBeEmpty();
     }
+
+    [Fact]
+    public void The_scope_step_cannot_lose_a_failed_diff()
+    {
+        var step = Steps(Job(Workflow("check.yml"), "check")).Single(s => s.Contains("--no-renames"));
+
+        step.ShouldNotContain("< <(");
+        step.ShouldContain("shell: bash");
+        step.ShouldContain("--name-only \"origin/$BASE_REF...HEAD\" > \"$RUNNER_TEMP/changed.z\"");
+        step.ShouldContain("done < \"$RUNNER_TEMP/changed.z\"");
+    }
 }

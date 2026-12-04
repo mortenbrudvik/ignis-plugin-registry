@@ -49,11 +49,14 @@ jobs:
 
       - name: An entry pull request changes only plugins/<id>.json and README.md
         working-directory: pr
+        shell: bash
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
+          # The diff goes to a file first, so a failed git stops the step (a process substitution would hide it).
           # --no-renames lists both paths of a rename; -z keeps names git would quote intact. Nothing the pull
           # request wrote is put into this script.
+          git -c core.quotepath=false diff -z --no-renames --name-only "origin/$BASE_REF...HEAD" > "$RUNNER_TEMP/changed.z"
           entries=0
           other=""
           while IFS= read -r -d '' f; do
@@ -63,7 +66,7 @@ jobs:
             if ! [[ "$f" =~ ^plugins/[^/]+\.json$ || "$f" == "README.md" ]]; then
               other="$other $f"
             fi
-          done < <(git -c core.quotepath=false diff -z --no-renames --name-only "origin/$BASE_REF...HEAD")
+          done < "$RUNNER_TEMP/changed.z"
           if [ "$entries" = 1 ] && [ -n "$other" ]; then
             echo "An entry pull request changes only plugins/<id>.json and README.md."
             echo "These files are also changed (each after a space):$other"

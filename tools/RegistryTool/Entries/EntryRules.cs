@@ -68,6 +68,14 @@ public static partial class EntryRules
             CheckVersion(entry, v, isListed(v), file, problems);
         }
 
+        // A withdrawn plugin takes no new versions, whether main or the pull request withdraws it.
+        var withdrawal = onMain?.Withdrawn is { } onMainReason ? $"withdrawn on main ({onMainReason})"
+            : entry.Withdrawn is { } reason ? $"withdrawn ({reason})"
+            : null;
+        if (withdrawal is not null)
+            foreach (var v in entry.Versions.Where(v => !isListed(v)))
+                problems.Add($"{file}: version {v.Version} is new, but the plugin is {withdrawal}; a withdrawn plugin takes no new versions.");
+
         if (onMain is not null)
             CheckListedVersions(entry, onMain, file, problems);
 

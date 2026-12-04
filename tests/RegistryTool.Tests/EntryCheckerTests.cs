@@ -316,4 +316,88 @@ public class EntryCheckerTests
         var report = await Run(EntryOf(VersionFor(zip)), zip, onMain: EntryOf(old));
         report.Problems.ShouldContain(p => p.Contains("0.2.0") && p.Contains("can't be removed"));
     }
+
+    // Withdrawals: every change to "withdrawn" against main is shown to the reviewer; clearing one is a warning.
+
+    private static async Task<CheckReport> Withdrawal(string? onMainVersion, string? nowVersion, string? onMainEntry = null, string? nowEntry = null)
+    {
+        var zip = ZipBytes();
+        var old = VersionFor(zip, "0.2.0", "a");
+        var releases = new FakeReleases(zip);
+        var report = await Run(
+            EntryOf(old with { Withdrawn = nowVersion }) with { Withdrawn = nowEntry }, zip, releases: releases,
+            onMain: EntryOf(old with { Withdrawn = onMainVersion }) with { Withdrawn = onMainEntry });
+        releases.Downloads.ShouldBeEmpty();
+        return report;
+    }
+
+    [Fact]
+    public async Task Withdrawing_a_version_is_shown_in_the_summary()
+    {
+        var report = await Withdrawal(null, "Crashes on start.");
+
+        report.Problems.ShouldBeEmpty();
+        report.Warnings.ShouldBeEmpty();
+        report.SummaryMarkdown.ShouldContain("**Withdrawals:**");
+        report.SummaryMarkdown.ShouldContain("- Version 0.2.0 withdrawn: Crashes on start.\n");
+    }
+
+    [Fact]
+    public async Task Changing_a_version_withdrawal_is_shown_with_the_old_reason()
+    {
+        var report = await Withdrawal("Old reason.", "New reason.");
+
+        report.Problems.ShouldBeEmpty();
+        report.Warnings.ShouldBeEmpty();
+        report.SummaryMarkdown.ShouldContain("- Withdrawal of version 0.2.0 changed to: New reason. \\(was: Old reason.\\)\n");
+    }
+
+    [Fact]
+    public async Task Clearing_a_version_withdrawal_is_shown_and_is_a_warning()
+    {
+        var report = await Withdrawal("Old reason.", null);
+
+        report.Problems.ShouldBeEmpty();
+        report.SummaryMarkdown.ShouldContain("- Withdrawal of version 0.2.0 cleared \\(was: Old reason.\\)\n");
+        report.Warnings.ShouldHaveSingleItem().ShouldBe(
+            "plugins/acme.weather.json: the withdrawal of version 0.2.0 is cleared (it was: Old reason.); Ignis will offer the version again.");
+    }
+
+    [Fact]
+    public async Task Withdrawing_changing_and_clearing_the_plugin_are_shown()
+    {
+        (await Withdrawal(null, null, null, "Abandoned.")).SummaryMarkdown.ShouldContain("- Plugin withdrawn: Abandoned.\n");
+        (await Withdrawal(null, null, "Old.", "New.")).SummaryMarkdown.ShouldContain("- Withdrawal of the plugin changed to: New. \\(was: Old.\\)\n");
+
+        var cleared = await Withdrawal(null, null, "Old.", null);
+        cleared.SummaryMarkdown.ShouldContain("- Withdrawal of the plugin cleared \\(was: Old.\\)\n");
+        cleared.Warnings.ShouldHaveSingleItem().ShouldBe(
+            "plugins/acme.weather.json: the withdrawal of the plugin is cleared (it was: Old.); Ignis will offer it again.");
+        cleared.Problems.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task No_withdrawal_change_means_no_withdrawals_section()
+    {
+        (await Withdrawal("Same.", "Same.", "Same.", "Same.")).SummaryMarkdown.ShouldNotContain("Withdraw");
+    }
+
+    [Fact]
+    public async Task Reasons_in_the_withdrawals_section_are_escaped()
+    {
+        var report = await Withdrawal(null, "<img src=x> [a](http://evil) @octocat");
+
+        report.SummaryMarkdown.ShouldNotContain("<img");
+        report.SummaryMarkdown.ShouldNotContain("[a](http://evil)");
+        report.SummaryMarkdown.ShouldNotContain("@octocat");
+    }
+
+    [Fact]
+    public async Task A_new_entry_added_withdrawn_shows_it()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip) with { Withdrawn = "Never mind." }), zip);
+
+        report.SummaryMarkdown.ShouldContain("- Version 0.3.0 withdrawn: Never mind.\n");
+    }
 }

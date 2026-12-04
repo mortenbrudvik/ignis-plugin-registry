@@ -19,6 +19,9 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
         if (onMain is not null && onMain.Repo != entry.Repo)
             warnings.Add($"{file}: the repo changed from {onMain.Repo} to {entry.Repo}; check that the same people own it.");
 
+        var withdrawals = Withdrawals.Changes(entry, onMain);
+        warnings.AddRange(withdrawals.Select(w => w.Warning(file)).OfType<string>());
+
         var newVersions = entry.Versions
             .Where(v => onMain is null || onMain.Versions.All(o => o.Version != v.Version))
             .ToList();
@@ -40,7 +43,7 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
             }
         }
 
-        var summary = ReviewSummary.Build(entry, onMain, newVersions, problems, warnings);
+        var summary = ReviewSummary.Build(entry, onMain, newVersions, withdrawals, problems, warnings);
         return new CheckReport(problems, warnings, summary);
     }
 

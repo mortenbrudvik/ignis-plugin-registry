@@ -20,7 +20,7 @@ internal static class ReviewSummary
 
     public static string Build(
         RegistryEntry entry, RegistryEntry? onMain, IReadOnlyList<EntryVersion> newVersions,
-        IReadOnlyList<string> problems, IReadOnlyList<string> warnings)
+        IReadOnlyList<WithdrawalChange> withdrawals, IReadOnlyList<string> problems, IReadOnlyList<string> warnings)
     {
         var sb = new StringBuilder();
         sb.Append("## ").Append(Escape(entry.Id)).Append(onMain is null ? " (new plugin)" : "").Append("\n\n");
@@ -46,6 +46,7 @@ internal static class ReviewSummary
         if (newVersions.Count == 0)
             sb.Append("No new versions.\n\n");
 
+        AppendList(sb, "Withdrawals", withdrawals.Select(w => w.SummaryLine).ToList());
         AppendList(sb, "Problems", problems);
         AppendList(sb, "Warnings", warnings);
         return sb.ToString();

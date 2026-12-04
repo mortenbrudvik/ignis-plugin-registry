@@ -184,6 +184,32 @@ public class EntryRulesTests
     }
 
     [Fact]
+    public void A_new_version_of_a_plugin_withdrawn_on_main_is_refused()
+    {
+        var onMain = Entry() with { Withdrawn = "Abandoned." };
+        var entry = Entry(Version(), Version("0.4.0")) with { Withdrawn = null };
+
+        Check(entry, onMain: onMain).ShouldBe([
+            "plugins/acme.weather.json: version 0.4.0 is new, but the plugin is withdrawn on main (Abandoned.); a withdrawn plugin takes no new versions.",
+        ]);
+    }
+
+    [Fact]
+    public void A_new_version_of_a_plugin_the_pull_request_withdraws_is_refused()
+    {
+        var entry = Entry(Version(), Version("0.4.0")) with { Withdrawn = "Abandoned." };
+
+        Check(entry, onMain: Entry()).ShouldBe([
+            "plugins/acme.weather.json: version 0.4.0 is new, but the plugin is withdrawn (Abandoned.); a withdrawn plugin takes no new versions.",
+        ]);
+        Check(entry with { Versions = [Version()] }, onMain: Entry()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void A_new_plugin_added_withdrawn_is_refused() =>
+        Check(Entry() with { Withdrawn = "No." }).ShouldContain(p => p.Contains("version 0.3.0 is new") && p.Contains("withdrawn"));
+
+    [Fact]
     public void New_version_may_be_added()
     {
         var onMain = Entry();

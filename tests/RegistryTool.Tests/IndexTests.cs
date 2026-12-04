@@ -335,17 +335,28 @@ public class IndexTests
     }
 
     [Fact]
-    public void Verify_rejects_a_secp256k1_key_and_a_256_bit_brainpool_key()
+    public void Verify_rejects_a_good_signature_by_a_256_bit_key_on_another_curve()
     {
-        var (index, sig, _) = Signed();
+        var index = Index("a.plugin");
+        var ran = 0;
         foreach (var name in new[] { "secP256k1", "brainpoolP256r1" })
         {
             ECDsa other;
             try { other = ECDsa.Create(ECCurve.CreateFromFriendlyName(name)); }
             catch (Exception ex) when (ex is PlatformNotSupportedException or CryptographicException or ArgumentException) { continue; }
             using (other)
-                IndexSigner.Verify(index, sig, Keys(PemOf(other))).ShouldBeFalse(name);
+            {
+                // The signature is valid for that key: only the curve check can refuse it.
+                var raw = other.SignData(index, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+                raw.Length.ShouldBe(64);
+                var file = Encoding.UTF8.GetBytes($"{{\"keyId\":\"k1\",\"signature\":\"{Convert.ToBase64String(raw)}\"}}\n");
+                other.VerifyData(index, raw, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation).ShouldBeTrue();
+                IndexSigner.Verify(index, file, Keys(PemOf(other))).ShouldBeFalse(name);
+                ran++;
+            }
         }
+        if (ran == 0)
+            Assert.Skip("The platform cannot create secP256k1 or brainpoolP256r1 keys.");
     }
 
     [Fact]

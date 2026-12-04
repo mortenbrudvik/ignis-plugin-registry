@@ -95,7 +95,7 @@
             "protocolVersion": 1,
             "minIgnisVersion": "1.19.0",
             "permissions": [
-              "files"
+              "notifications"
             ],
             "global": true,
             "fallback": false,

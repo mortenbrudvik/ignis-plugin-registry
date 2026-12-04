@@ -22,6 +22,30 @@ public class EntryRulesTests
         EntryRules.Check(e, file, others ?? None, onMain);
 
     [Fact]
+    public void An_unknown_manifest_permission_is_refused()
+    {
+        var v = Version();
+        var bad = v with { Manifest = v.Manifest with { Permissions = ["network", "files"] } };
+        Check(Entry(bad)).ShouldContain(p => p.Contains("permission") && p.Contains("files"));
+    }
+
+    [Fact]
+    public void An_unknown_manifest_setting_type_is_refused()
+    {
+        var v = Version();
+        var bad = v with { Manifest = v.Manifest with { SettingTypes = ["string", "color"] } };
+        Check(Entry(bad)).ShouldContain(p => p.Contains("setting type") && p.Contains("color"));
+    }
+
+    [Fact]
+    public void Every_known_permission_and_setting_type_is_allowed()
+    {
+        var v = Version();
+        var all = v with { Manifest = v.Manifest with { Permissions = ManifestRules.KnownPermissions, SettingTypes = ManifestRules.KnownSettingTypes } };
+        Check(Entry(all)).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void A_good_entry_has_no_problems() => Check(Entry()).ShouldBeEmpty();
 
     [Fact]

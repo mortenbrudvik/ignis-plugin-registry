@@ -87,6 +87,14 @@ public static partial class EntryRules
 
         if (v.Withdrawn is not null && string.IsNullOrWhiteSpace(v.Withdrawn))
             problems.Add($"{at}: withdrawn must be a reason, or null.");
+
+        // The same sets ManifestRules checks plugin.json against: the registry lists nothing it would not accept.
+        foreach (var p in v.Manifest.Permissions)
+            if (!ManifestRules.KnownPermissions.Contains(p, StringComparer.Ordinal))
+                problems.Add($"{at}: manifest permission \"{p}\" is not one the registry allows.");
+        foreach (var t in v.Manifest.SettingTypes)
+            if (!ManifestRules.KnownSettingTypes.Contains(t, StringComparer.Ordinal))
+                problems.Add($"{at}: manifest setting type \"{t}\" is not one the registry allows.");
     }
 
     private static bool IsReleaseAsset(string repo, string tag, string url)

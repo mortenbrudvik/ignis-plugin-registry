@@ -8,8 +8,8 @@ internal static partial class ManifestRules
 {
     private const int MaxSettings = 50;
 
-    private static readonly string[] KnownPermissions = ["clipboard", "paste", "notifications", "launch", "network", "windows"];
-    private static readonly string[] KnownSettingTypes = ["string", "secret", "bool", "number", "choice", "path", "button"];
+    internal static readonly string[] KnownPermissions = ["clipboard", "paste", "notifications", "launch", "network", "windows"];
+    internal static readonly string[] KnownSettingTypes = ["string", "secret", "bool", "number", "choice", "path", "button"];
 
     // The same patterns as Ignis's PluginManifest and PluginSetting.
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\z")] private static partial Regex IdPattern();

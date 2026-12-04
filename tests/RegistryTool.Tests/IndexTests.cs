@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Shouldly;
@@ -265,13 +267,159 @@ public class IndexTests
             .ShouldAllBe(e => EntryRules.Check(e, e.Id + ".json", Array.Empty<string>(), null).Count == 0);
     }
 
+    private static string SourceFixtures([CallerFilePath] string testFile = "") =>
+        Path.Combine(Path.GetDirectoryName(testFile)!, "Fixtures");
+
     [Fact]
     public void Fixtures_hold_no_private_key()
     {
-        var files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Fixtures"), "*", SearchOption.AllDirectories);
+        var files = Directory.GetFiles(SourceFixtures(), "*", SearchOption.AllDirectories);
         files.ShouldContain(f => f.EndsWith("test-key.pem"));
         foreach (var file in files)
             File.ReadAllText(file).ShouldNotContain("PRIVATE KEY", customMessage: file);
+    }
+
+    private static readonly DateTimeOffset ContractGenerated = new(2026, 12, 10, 8, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Contract_fixture_is_what_the_builder_produces()
+    {
+        var bytes = File.ReadAllBytes(Contract("index.json"));
+        using var doc = JsonDocument.Parse(bytes);
+        var plugins = doc.RootElement.GetProperty("plugins").EnumerateArray().Select(p => EntryJson.Read(p.GetRawText())).ToList();
+        var generated = DateTimeOffset.Parse(doc.RootElement.GetProperty("generated").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+
+        IndexBuilder.Build(plugins, doc.RootElement.GetProperty("sequence").GetInt64(), generated).ShouldBe(bytes);
+        Encoding.UTF8.GetString(File.ReadAllBytes(Contract("index.json.sig")))
+            .ShouldMatch("""^\{"keyId":"test-2026-12","signature":"[A-Za-z0-9+/]{86}=="\}\n\z""");
+        File.ReadAllText(Contract("test-key.pem")).ShouldEndWith("-----END PUBLIC KEY-----\n");
+    }
+
+    // Opt-in: IGNIS_REGISTRY_REGENERATE_CONTRACT=1 rewrites the fixture in the source tree with a fresh in-memory key.
+    // Ignis's copy of the three files must be replaced at the same time.
+    [Fact]
+    public void Regenerate_contract_fixture()
+    {
+        if (Environment.GetEnvironmentVariable("IGNIS_REGISTRY_REGENERATE_CONTRACT") != "1")
+            return;
+
+        EntryVersion V(string repo, string id, string ver, string commit, string sha, long size, string added, string? withdrawn, ManifestSnapshot m) =>
+            new(ver, "v" + ver, commit, $"https://github.com/{repo}/releases/download/v{ver}/{id}-{ver}.zip", sha, size, added, withdrawn, m);
+        var weatherM = new ManifestSnapshot("Weather", "Shows the weather for a city.", "Acme", "wx", 1, "1.20.0", ["network", "clipboard"], false, true, false, ["string", "secret", "choice"]);
+        var notesM = new ManifestSnapshot("Quick Notes", "Keeps notes you can search.", "Jane Doe", "note", 1, "1.19.0", ["notifications"], true, false, true, ["bool", "path"]);
+        var weather = new RegistryEntry("acme.weather", "acme/ignis-weather", "MIT", null, [
+            V("acme/ignis-weather", "acme.weather", "0.3.1", "3f2a9c1d5e7b4a6089c1d2e3f4a5b6c7d8e9f001", "9b74c9897bac770ffc029102a200c5de3b2f1a6d8e4c5b7a90183746f5e2d1c0", 48213, "2026-12-01", null, weatherM),
+            V("acme/ignis-weather", "acme.weather", "0.3.0", "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678", "5d41402abc4b2a76b9719d911017c592e7a3b1c9d8f6e4a2b0c8d6f4e2a0b8c6", 47990, "2026-11-20", "Crashes on start with some Windows languages; use 0.3.1.", weatherM)]);
+        var notes = new RegistryEntry("jane.quicknotes", "jane-doe/ignis-quick-notes", "Apache-2.0", null, [
+            V("jane-doe/ignis-quick-notes", "jane.quicknotes", "1.0.0", "00112233445566778899aabbccddeeff00112233", "c3fcd3d76192e4007dfb496cca67e13b1f2e3d4c5b6a79880918273645f4e3d2", 120456, "2026-12-03", null, notesM)]);
+        foreach (var e in new[] { notes, weather })
+            EntryRules.Check(e, e.Id + ".json", Array.Empty<string>(), null).ShouldBeEmpty();
+
+        var index = IndexBuilder.Build([notes, weather], 42, ContractGenerated);
+        var (priv, pub) = IndexSigner.GenerateKey();
+        var sig = IndexSigner.Sign(index, priv, "test-2026-12");
+        var dir = Path.Combine(SourceFixtures(), "contract");
+        File.WriteAllBytes(Path.Combine(dir, "index.json"), index);
+        File.WriteAllBytes(Path.Combine(dir, "index.json.sig"), sig);
+        File.WriteAllBytes(Path.Combine(dir, "test-key.pem"), new UTF8Encoding(false).GetBytes(pub));
+    }
+
+    private static string PemOf(ECDsa key) => key.ExportSubjectPublicKeyInfoPem();
+
+    [Fact]
+    public void Verify_rejects_a_public_key_on_another_curve()
+    {
+        var (index, sig, _) = Signed();
+        using var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        IndexSigner.Verify(index, sig, Keys(PemOf(p384))).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Verify_rejects_a_secp256k1_key_and_a_256_bit_brainpool_key()
+    {
+        var (index, sig, _) = Signed();
+        foreach (var name in new[] { "secP256k1", "brainpoolP256r1" })
+        {
+            ECDsa other;
+            try { other = ECDsa.Create(ECCurve.CreateFromFriendlyName(name)); }
+            catch (Exception ex) when (ex is PlatformNotSupportedException or CryptographicException or ArgumentException) { continue; }
+            using (other)
+                IndexSigner.Verify(index, sig, Keys(PemOf(other))).ShouldBeFalse(name);
+        }
+    }
+
+    [Fact]
+    public void Verify_rejects_an_rsa_public_key()
+    {
+        var (index, sig, _) = Signed();
+        using var rsa = RSA.Create(2048);
+        IndexSigner.Verify(index, sig, Keys(rsa.ExportSubjectPublicKeyInfoPem())).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Sign_refuses_a_key_on_another_curve()
+    {
+        using var p384 = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var ex = Should.Throw<ArgumentException>(() => IndexSigner.Sign(Index("a.plugin"), p384.ExportPkcs8PrivateKeyPem(), "k1"));
+        ex.Message.ShouldNotContain("BEGIN");
+    }
+
+    [Fact]
+    public void Verify_rejects_a_der_encoded_signature()
+    {
+        var (priv, pub) = IndexSigner.GenerateKey();
+        var index = Index("a.plugin");
+        using var key = ECDsa.Create();
+        key.ImportFromPem(priv);
+        var der = key.SignData(index, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence);
+        var file = $"{{\"keyId\":\"k1\",\"signature\":\"{Convert.ToBase64String(der)}\"}}\n";
+        IndexSigner.Verify(index, Encoding.UTF8.GetBytes(file), Keys(pub)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Generated_pem_texts_end_with_a_line_feed()
+    {
+        var (priv, pub) = IndexSigner.GenerateKey();
+        priv.ShouldEndWith("-----END PRIVATE KEY-----\n");
+        pub.ShouldEndWith("-----END PUBLIC KEY-----\n");
+    }
+
+    [Theory]
+    [InlineData(0, "false\n", true)]
+    [InlineData(0, "false", true)]
+    [InlineData(0, "true\n", false)]
+    [InlineData(0, "", false)]
+    [InlineData(0, "maybe", false)]
+    [InlineData(128, "false\n", false)]
+    [InlineData(1, "true", false)]
+    public void Shallow_check_passes_only_on_a_clean_false(int exit, string stdout, bool passes)
+    {
+        var problem = IndexCommands.ShallowProblem(exit, stdout);
+        (problem is null).ShouldBe(passes);
+        if (stdout.Trim() == "true" && exit == 0)
+            problem.ShouldBe("The clone is shallow; the sequence needs the full history (fetch-depth: 0).");
+    }
+
+    [Fact]
+    public async Task Build_index_refuses_a_missing_plugins_folder_but_takes_an_empty_one()
+    {
+        using var temp = new TempDir();
+        var out1 = Path.Combine(temp.Path, "out1");
+        (await IndexCommands.BuildIndexAsync(Path.Combine(temp.Path, "nope"), out1, 1, TimeProvider.System, TextWriter.Null, CancellationToken.None)).ShouldBe(1);
+        Directory.Exists(out1).ShouldBeFalse();
+
+        var empty = Directory.CreateDirectory(Path.Combine(temp.Path, "plugins")).FullName;
+        (await IndexCommands.BuildIndexAsync(empty, Path.Combine(temp.Path, "out2"), 1, TimeProvider.System, TextWriter.Null, CancellationToken.None)).ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task Build_index_refuses_a_sequence_below_one(long sequence)
+    {
+        using var temp = new TempDir();
+        var plugins = Directory.CreateDirectory(Path.Combine(temp.Path, "plugins")).FullName;
+        (await IndexCommands.BuildIndexAsync(plugins, Path.Combine(temp.Path, "out"), sequence, TimeProvider.System, TextWriter.Null, CancellationToken.None)).ShouldBe(1);
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider

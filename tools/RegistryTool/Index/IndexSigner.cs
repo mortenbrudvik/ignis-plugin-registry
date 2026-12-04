@@ -13,10 +13,14 @@ public static partial class IndexSigner
     /// <summary>A key id names <c>keys/&lt;id&gt;.pem</c>, so it can't be a path.</summary>
     public static bool IsValidKeyId(string keyId) => KeyIdPattern().IsMatch(keyId) && keyId is not ("." or "..");
 
+    // ImportFromPem replaces the curve the object was created with, so the curve is read back after the import.
+    private static bool IsP256(ECDsa key) => key.ExportParameters(false).Curve.Oid.Value == "1.2.840.10045.3.1.7";
+
     public static (string PrivatePem, string PublicPem) GenerateKey()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        return (key.ExportPkcs8PrivateKeyPem(), key.ExportSubjectPublicKeyInfoPem());
+        // Both end with a line feed, like the files they are stored in.
+        return (key.ExportPkcs8PrivateKeyPem() + "\n", key.ExportSubjectPublicKeyInfoPem() + "\n");
     }
 
     /// <summary>The bytes of the signature file. Fails (without naming the key) if the key is unusable or the signature does not verify against its own public key.</summary>
@@ -34,8 +38,8 @@ public static partial class IndexSigner
         {
             throw new InvalidOperationException("The signing key is not a valid private key PEM.");
         }
-        if (key.KeySize != 256)
-            throw new InvalidOperationException("The signing key is not a P-256 key.");
+        if (!IsP256(key))
+            throw new ArgumentException("The signing key is not a P-256 key.", nameof(privateKeyPem));
 
         var signature = key.SignData(index, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         // Written by hand: a key id has no characters that need escaping, and base64 is plain ASCII ("+" stays "+").
@@ -73,6 +77,8 @@ public static partial class IndexSigner
 
             using var key = ECDsa.Create();
             key.ImportFromPem(pem);
+            if (!IsP256(key))
+                return "the public key is not a P-256 key.";
             return key.VerifyData(index, signature, HashAlgorithmName.SHA256, DSASignatureFormat.IeeeP1363FixedFieldConcatenation)
                 ? null
                 : "the signature does not match the index.";

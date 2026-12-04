@@ -27,7 +27,7 @@ internal static class Program
                         ? IndexCommands.Keygen(kg["--key-id"], "keys", Console.Out, Console.Error) : Usage2();
                 case "build-index":
                     if (!Options(args[1..], ["--out"], ["--sequence"], out var bi)
-                        || (bi.ContainsKey("--sequence") && !long.TryParse(bi["--sequence"], out _)))
+                        || (bi.TryGetValue("--sequence", out var raw) && (!long.TryParse(raw, out var parsed) || parsed < 1)))
                         return Usage2();
                     return await IndexCommands.BuildIndexAsync("plugins", bi["--out"],
                         bi.TryGetValue("--sequence", out var seq) ? long.Parse(seq) : null,

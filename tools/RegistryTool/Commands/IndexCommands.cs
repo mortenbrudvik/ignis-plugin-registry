@@ -23,7 +23,17 @@ internal static class IndexCommands
         }
         var (privatePem, publicPem) = IndexSigner.GenerateKey();
         Directory.CreateDirectory(keysDir);
-        File.WriteAllText(path, publicPem.Replace("\r\n", "\n"), new UTF8Encoding(false));
+        try
+        {
+            // CreateNew: if a file appears between the check above and here, nothing is replaced.
+            using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write);
+            file.Write(new UTF8Encoding(false).GetBytes(publicPem.Replace("\r\n", "\n")));
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            stderr.WriteLine($"{path} already exists; a key is never replaced.");
+            return 1;
+        }
         // The private key goes to stdout only: the caller stores it as the secret.
         stdout.Write(privatePem);
         stderr.WriteLine($"Wrote the public key to {path}. The private key is printed once; store it as the secret {SigningKeyVariable}.");
@@ -32,6 +42,16 @@ internal static class IndexCommands
 
     public static async Task<int> BuildIndexAsync(string pluginsDir, string outDir, long? sequence, TimeProvider time, TextWriter stderr, CancellationToken ct)
     {
+        if (!Directory.Exists(pluginsDir))
+        {
+            stderr.WriteLine($"The folder {pluginsDir} does not exist; an index of nothing is not built.");
+            return 1;
+        }
+        if (sequence is < 1)
+        {
+            stderr.WriteLine("The sequence must be 1 or more.");
+            return 1;
+        }
         var loaded = EntryFolder.LoadAll(pluginsDir);
         var problems = new List<string>();
         foreach (var (file, entry) in loaded)
@@ -47,7 +67,21 @@ internal static class IndexCommands
             return 1;
         }
 
-        var number = sequence ?? await CommitCountAsync(ct);
+        long number;
+        if (sequence is { } given)
+            number = given;
+        else
+        {
+            try
+            {
+                number = await CommitCountAsync(ct);
+            }
+            catch (InvalidOperationException ex)
+            {
+                stderr.WriteLine(ex.Message);
+                return 1;
+            }
+        }
         var bytes = IndexBuilder.Build(loaded.Select(l => l.Entry).ToList(), number, time.GetUtcNow());
         var dir = Path.Combine(outDir, "v1");
         Directory.CreateDirectory(dir);
@@ -55,12 +89,23 @@ internal static class IndexCommands
         return 0;
     }
 
+    /// <summary>Reads <c>git rev-parse --is-shallow-repository</c>: only an exit 0 with "false" lets the history be counted.</summary>
+    internal static string? ShallowProblem(int exit, string stdout) =>
+        exit == 0 && stdout.Trim() == "false"
+            ? null
+            : exit == 0 && stdout.Trim() == "true"
+                ? "The clone is shallow; the sequence needs the full history (fetch-depth: 0)."
+                : "Could not tell whether the clone is shallow (git rev-parse --is-shallow-repository); not guessing a sequence.";
+
     private static async Task<long> CommitCountAsync(CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromMinutes(2));
+        var shallow = await ProcessRunner.RunAsync("git", ["rev-parse", "--is-shallow-repository"], limit.Token, GitEntrySource.GitEnvironment);
+        if (ShallowProblem(shallow.ExitCode, shallow.Stdout) is { } problem)
+            throw new InvalidOperationException(problem);
         var (exit, stdout, stderr) = await ProcessRunner.RunAsync("git", ["rev-list", "--count", "HEAD"], limit.Token, GitEntrySource.GitEnvironment);
-        if (exit != 0 || !long.TryParse(stdout.Trim(), out var count))
+        if (exit != 0 || !long.TryParse(stdout.Trim(), out var count) || count < 1)
             throw new InvalidOperationException($"git rev-list --count HEAD failed: {stderr.Trim()}");
         return count;
     }

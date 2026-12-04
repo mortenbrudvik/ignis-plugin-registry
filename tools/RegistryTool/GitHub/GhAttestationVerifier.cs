@@ -53,6 +53,8 @@ public sealed class GhAttestationVerifier : IAttestationVerifier
             if (doc.RootElement.ValueKind != JsonValueKind.Array)
                 return Failed("gh attestation verify gave unexpected output (not a list of results).");
 
+            // Every result that names a commit counts: if two disagree, which one describes this ZIP can't be told.
+            AttestationResult? first = null;
             foreach (var item in doc.RootElement.EnumerateArray())
             {
                 if (!TryGet(item, out var cert, "verificationResult", "signature", "certificate"))
@@ -60,8 +62,16 @@ public sealed class GhAttestationVerifier : IAttestationVerifier
                 var digest = GetString(cert, "sourceRepositoryDigest");
                 if (string.IsNullOrEmpty(digest))
                     continue;
-                return new AttestationResult(true, digest, GetString(cert, "sourceRepositoryRef"), null, GetString(cert, "buildSignerURI"));
+                var result = new AttestationResult(true, digest, GetString(cert, "sourceRepositoryRef"), null, GetString(cert, "buildSignerURI"));
+                if (first is null)
+                    first = result;
+                else if (first.Commit != result.Commit)
+                    return Failed("The attestations disagree on the commit.");
+                else if (first.Ref != result.Ref)
+                    return Failed("The attestations disagree on the ref.");
             }
+            if (first is not null)
+                return first;
         }
         catch (JsonException)
         {

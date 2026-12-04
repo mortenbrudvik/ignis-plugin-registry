@@ -90,4 +90,34 @@ public class AttestationParsingTests
         result.Commit.ShouldBe("abc123");
         result.Ref.ShouldBe("refs/tags/v1");
     }
+
+    private static string Result(string commit, string @ref) =>
+        $"{{\"verificationResult\":{{\"signature\":{{\"certificate\":{{\"sourceRepositoryDigest\":\"{commit}\",\"sourceRepositoryRef\":\"{@ref}\"}}}}}}}}";
+
+    [Fact]
+    public void Parse_refuses_attestations_that_disagree_on_the_commit()
+    {
+        var result = GhAttestationVerifier.Parse(0, $"[{Result("abc", "refs/tags/v1")},{Result("def", "refs/tags/v1")}]", "");
+
+        result.Verified.ShouldBeFalse();
+        result.Problem.ShouldBe("The attestations disagree on the commit.");
+    }
+
+    [Fact]
+    public void Parse_refuses_attestations_that_disagree_on_the_ref()
+    {
+        var result = GhAttestationVerifier.Parse(0, $"[{Result("abc", "refs/tags/v1")},{Result("abc", "refs/heads/main")}]", "");
+
+        result.Verified.ShouldBeFalse();
+        result.Problem.ShouldBe("The attestations disagree on the ref.");
+    }
+
+    [Fact]
+    public void Parse_takes_attestations_that_agree()
+    {
+        var result = GhAttestationVerifier.Parse(0, $"[{Result("abc", "refs/tags/v1")},{{\"verificationResult\":{{}}}},{Result("abc", "refs/tags/v1")}]", "");
+
+        result.Verified.ShouldBeTrue();
+        result.Commit.ShouldBe("abc");
+    }
 }

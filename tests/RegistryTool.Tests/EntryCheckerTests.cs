@@ -79,7 +79,7 @@ public class EntryCheckerTests
 
         report.Problems.ShouldBeEmpty();
         report.SummaryMarkdown.ShouldContain(
-            "- Built by: https:/​/github.com/acme/ignis-weather/.github/workflows/release.yml@​refs/tags/v0.3.0\n");
+            "- Built by: https:/\u200B/github.com/acme/ignis-weather/.github/workflows/release.yml@\u200Brefs/tags/v0.3.0\n");
         report.SummaryMarkdown.ShouldNotContain(Signer);
     }
 
@@ -100,10 +100,81 @@ public class EntryCheckerTests
         (await Run(EntryOf(VersionFor(zip)), zip, Good(signer: null))).SummaryMarkdown.ShouldContain("- Built by: not named in the attestation\n");
     }
 
+    private sealed class FakeRepoInfo(string? license = "MIT", Exception? throws = null) : IRepositoryInfo
+    {
+        public int Calls { get; private set; }
+
+        public Task<string?> LicenseAsync(string repo, CancellationToken ct)
+        {
+            Calls++;
+            return throws is null ? Task.FromResult(license) : throw throws;
+        }
+
+        public Task<string?> CanonicalNameAsync(string repo, CancellationToken ct) => Task.FromResult<string?>(repo);
+    }
+
     private static Task<CheckReport> Run(RegistryEntry entry, byte[]? zip = null, AttestationResult? att = null,
-        RegistryEntry? onMain = null, FakeReleases? releases = null, Exception? attestationThrows = null) =>
-        new EntryChecker(releases ?? new FakeReleases(zip ?? ZipBytes()), new FakeAttestations(att ?? Good(), attestationThrows))
+        RegistryEntry? onMain = null, FakeReleases? releases = null, Exception? attestationThrows = null, FakeRepoInfo? info = null) =>
+        new EntryChecker(releases ?? new FakeReleases(zip ?? ZipBytes()), new FakeAttestations(att ?? Good(), attestationThrows), info ?? new FakeRepoInfo())
             .CheckAsync(entry, "acme.weather.json", onMain, None, CancellationToken.None);
+
+    // A new plugin: the reviewer sees the license GitHub recognises beside the one the entry names.
+
+    [Fact]
+    public async Task A_new_entry_shows_githubs_license_beside_its_own()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip);
+
+        report.Warnings.ShouldBeEmpty();
+        report.SummaryMarkdown.ShouldContain("License: MIT \\(GitHub: MIT\\)\n");
+    }
+
+    [Fact]
+    public async Task A_new_entry_whose_license_differs_from_githubs_is_a_warning()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip, info: new FakeRepoInfo("Apache-2.0"));
+
+        report.Problems.ShouldBeEmpty();
+        report.SummaryMarkdown.ShouldContain("License: MIT \\(GitHub: Apache-2.0\\)\n");
+        report.Warnings.ShouldHaveSingleItem().ShouldBe(
+            "plugins/acme.weather.json: the license is MIT in the entry, but GitHub recognises Apache-2.0 for acme/ignis-weather.");
+    }
+
+    [Fact]
+    public async Task A_new_entry_whose_repo_has_no_license_github_recognises_is_a_warning()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip, info: new FakeRepoInfo(null));
+
+        report.SummaryMarkdown.ShouldContain("License: MIT \\(GitHub: none recognised\\)\n");
+        report.Warnings.ShouldHaveSingleItem().ShouldContain("GitHub recognises no license for acme/ignis-weather");
+    }
+
+    [Fact]
+    public async Task A_license_lookup_that_fails_is_a_warning()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip, info: new FakeRepoInfo(throws: new InvalidOperationException("gh repo view failed")));
+
+        report.Problems.ShouldBeEmpty();
+        report.Warnings.ShouldHaveSingleItem().ShouldContain("gh repo view failed");
+        report.SummaryMarkdown.ShouldContain("License: MIT \\(GitHub: could not be read\\)\n");
+    }
+
+    [Fact]
+    public async Task An_existing_entry_is_not_asked_about_its_license()
+    {
+        var zip = ZipBytes();
+        var old = VersionFor(zip, "0.2.0", "a");
+        var info = new FakeRepoInfo("Apache-2.0");
+        var report = await Run(EntryOf(old, VersionFor(zip)), zip, onMain: EntryOf(old), info: info);
+
+        info.Calls.ShouldBe(0);
+        report.Warnings.ShouldBeEmpty();
+        report.SummaryMarkdown.ShouldContain("License: MIT\n");
+    }
 
     [Fact]
     public async Task New_version_is_downloaded_and_checked()

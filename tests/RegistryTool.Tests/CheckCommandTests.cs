@@ -25,6 +25,12 @@ public class CheckCommandTests
         public Task DownloadAsync(string url, string path, long maxBytes, CancellationToken ct) => throw new InvalidOperationException("no network");
     }
 
+    private sealed class NoRepoInfo : IRepositoryInfo
+    {
+        public Task<string?> LicenseAsync(string repo, CancellationToken ct) => Task.FromResult<string?>(null);
+        public Task<string?> CanonicalNameAsync(string repo, CancellationToken ct) => Task.FromResult<string?>(repo);
+    }
+
     private sealed class NoAttestations : IAttestationVerifier
     {
         public Task<AttestationResult> VerifyAsync(string zipPath, string repo, CancellationToken ct) => Task.FromResult(new AttestationResult(false, null, null, "none"));
@@ -37,7 +43,7 @@ public class CheckCommandTests
         {
             var stdout = new StringWriter();
             var exit = await CheckCommand.RunAsync("origin/main", new FakeSource(changed, "other.one"),
-                new EntryChecker(new NoReleases(), new NoAttestations()), stdout, summary, CancellationToken.None);
+                new EntryChecker(new NoReleases(), new NoAttestations(), new NoRepoInfo()), stdout, summary, CancellationToken.None);
             return (exit, stdout.ToString(), File.Exists(summary) ? File.ReadAllText(summary) : "");
         }
         finally { File.Delete(summary); }
@@ -110,7 +116,7 @@ public class CheckCommandTests
     {
         var stdout = new StringWriter();
         var exit = await CheckCommand.RunAsync("origin/main", source,
-            new EntryChecker(new NoReleases(), new NoAttestations()), stdout, summaryPath, CancellationToken.None);
+            new EntryChecker(new NoReleases(), new NoAttestations(), new NoRepoInfo()), stdout, summaryPath, CancellationToken.None);
         return (exit, stdout.ToString(), File.ReadAllText(summaryPath));
     }
 
@@ -147,7 +153,7 @@ public class CheckCommandTests
             { Ids = new ThrowingIds(new OperationCanceledException(cts.Token)) };
 
             await Should.ThrowAsync<OperationCanceledException>(() => CheckCommand.RunAsync("origin/main", source,
-                new EntryChecker(new NoReleases(), new NoAttestations()), new StringWriter(), path, cts.Token));
+                new EntryChecker(new NoReleases(), new NoAttestations(), new NoRepoInfo()), new StringWriter(), path, cts.Token));
 
             File.ReadAllText(path).ShouldContain("removed");
         }

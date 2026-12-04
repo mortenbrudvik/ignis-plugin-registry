@@ -7,7 +7,7 @@ public sealed record CheckReport(IReadOnlyList<string> Problems, IReadOnlyList<s
 /// Checks an entry file as a pull request changes it: the entry's own rules, then every version it adds is
 /// downloaded and compared with what the entry says about it. The entry is written by a stranger, so nothing in it is trusted.
 /// </summary>
-public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier attestations)
+public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier attestations, IRepositoryInfo repoInfo)
 {
     public async Task<CheckReport> CheckAsync(
         RegistryEntry entry, string fileName, RegistryEntry? onMain, IReadOnlyCollection<string> otherIds, CancellationToken ct,
@@ -47,11 +47,40 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
             }
         }
 
+        // A new plugin: the license GitHub recognises, beside the entry's (an update keeps the license it was listed with).
+        string? gitHubLicense = null;
+        if (onMain is null && problems.Count == 0)
+            gitHubLicense = await GitHubLicenseAsync(entry, file, warnings, ct);
+
         // Problems with the file itself (its form) don't stop the download: the author sees every finding at once.
         problems.AddRange(fileProblems ?? []);
 
-        var summary = ReviewSummary.Build(entry, onMain, newVersions, new ReviewFacts(withdrawals, attested), problems, warnings);
+        var summary = ReviewSummary.Build(entry, onMain, newVersions, new ReviewFacts(withdrawals, attested, gitHubLicense), problems, warnings);
         return new CheckReport(problems, warnings, summary);
+    }
+
+    /// <summary>What GitHub says the repository's license is, as the summary shows it; a difference is a warning.</summary>
+    private async Task<string> GitHubLicenseAsync(RegistryEntry entry, string file, List<string> warnings, CancellationToken ct)
+    {
+        string? license;
+        try
+        {
+            license = await repoInfo.LicenseAsync(entry.Repo, ct);
+        }
+        catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
+        {
+            warnings.Add($"{file}: the license GitHub recognises for {entry.Repo} could not be read: {ex.Message}");
+            return "could not be read";
+        }
+
+        if (license is null)
+        {
+            warnings.Add($"{file}: GitHub recognises no license for {entry.Repo}; the entry says {entry.License}.");
+            return "none recognised";
+        }
+        if (license != entry.License)
+            warnings.Add($"{file}: the license is {entry.License} in the entry, but GitHub recognises {license} for {entry.Repo}.");
+        return license;
     }
 
     private async Task<List<string>> CheckVersionAsync(

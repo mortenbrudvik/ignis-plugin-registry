@@ -90,7 +90,7 @@ internal static class Program
             return 2;
         }
 
-        var checker = new EntryChecker(new GhReleaseSource(), new GhAttestationVerifier());
+        var checker = new EntryChecker(new GhReleaseSource(), new GhAttestationVerifier(), new GhRepositoryInfo());
         var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
         return await CheckCommand.RunAsync(baseRef, new GitEntrySource(), checker, Console.Out,
             string.IsNullOrEmpty(summary) ? null : summary, CancellationToken.None);

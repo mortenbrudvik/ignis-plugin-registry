@@ -2,8 +2,12 @@ using System.Text;
 
 namespace Ignis.PluginRegistry;
 
-/// <summary>What check learned besides the entry: the withdrawal changes, and each new version's verified attestation.</summary>
-internal sealed record ReviewFacts(IReadOnlyList<WithdrawalChange> Withdrawals, IReadOnlyDictionary<string, AttestationResult> Attested);
+/// <summary>
+/// What check learned besides the entry: the withdrawal changes, each new version's verified attestation, and for a
+/// new plugin the license GitHub recognises (as shown: an SPDX id, "none recognised" or "could not be read"; null when not asked).
+/// </summary>
+internal sealed record ReviewFacts(
+    IReadOnlyList<WithdrawalChange> Withdrawals, IReadOnlyDictionary<string, AttestationResult> Attested, string? GitHubLicense = null);
 
 /// <summary>The markdown the registry owner reads to review a pull request: what each new version is and what it may do.</summary>
 internal static class ReviewSummary
@@ -27,7 +31,8 @@ internal static class ReviewSummary
     {
         var sb = new StringBuilder();
         sb.Append("## ").Append(Escape(entry.Id)).Append(onMain is null ? " (new plugin)" : "").Append("\n\n");
-        sb.Append("Repository: ").Append(Link(entry.Repo, null, null)).Append("  \nLicense: ").Append(Escape(entry.License)).Append("\n\n");
+        sb.Append("Repository: ").Append(Link(entry.Repo, null, null)).Append("  \nLicense: ").Append(Escape(entry.License))
+            .Append(facts.GitHubLicense is { } gitHub ? Escape($" (GitHub: {gitHub})") : "").Append("\n\n");
 
         var previous = Newest(onMain);
         foreach (var v in newVersions)

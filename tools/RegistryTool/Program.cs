@@ -5,6 +5,7 @@ internal static class Program
     private const string Usage = """
         Usage:
           RegistryTool check [--base <ref>]
+          RegistryTool add-version <owner/name> <tag>
         """;
 
     private static async Task<int> Main(string[] args)
@@ -15,6 +16,8 @@ internal static class Program
             {
                 case "check":
                     return await CheckAsync(args[1..]);
+                case "add-version":
+                    return await AddVersionAsync(args[1..]);
                 default:
                     Console.Error.WriteLine(Usage);
                     return 2;
@@ -42,5 +45,53 @@ internal static class Program
         var summary = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
         return await CheckCommand.RunAsync(baseRef, new GitEntrySource(), checker, Console.Out,
             string.IsNullOrEmpty(summary) ? null : summary, CancellationToken.None);
+    }
+
+    private static async Task<int> AddVersionAsync(string[] args)
+    {
+        if (args.Length != 2)
+        {
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
+        var (repo, tag) = (args[0], args[1]);
+        if (repo.StartsWith('-') || tag.StartsWith('-'))
+        {
+            Console.Error.WriteLine(Usage);
+            return 2;
+        }
+
+        var files = Directory.Exists("plugins") ? Directory.GetFiles("plugins", "*.json") : [];
+        RegistryEntry? existing = null;
+        var otherIds = new List<string>();
+        foreach (var file in files)
+        {
+            var entry = EntryJson.Read(await File.ReadAllTextAsync(file));
+            if (string.Equals(entry.Repo, repo, StringComparison.OrdinalIgnoreCase))
+                existing = entry;
+            else
+                otherIds.Add(Path.GetFileNameWithoutExtension(file));
+        }
+
+        try
+        {
+            var result = await AddVersion.RunAsync(repo, tag, existing, otherIds, new GhReleaseSource(),
+                new GhAttestationVerifier(), new GhRepositoryInfo(), TimeProvider.System, CancellationToken.None);
+            Directory.CreateDirectory("plugins");
+            await File.WriteAllTextAsync(Path.Combine("plugins", result.Id + ".json"), EntryJson.Write(result));
+            UpdateReadme();
+            Console.WriteLine($"Wrote plugins/{result.Id}.json (version {result.Versions[0].Version})");
+            return 0;
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
+
+    // Task 9 wires ReadmeTable here, to rewrite the README's plugin table after an entry changes.
+    private static void UpdateReadme()
+    {
     }
 }

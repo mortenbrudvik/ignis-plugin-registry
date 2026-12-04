@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-
 namespace Ignis.PluginRegistry;
 
 /// <summary>What checking one entry found. <see cref="SummaryMarkdown"/> is for the registry owner, who reviews what a pull request adds.</summary>
@@ -69,9 +67,7 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
             if (length != version.Size)
                 problems.Add($"{at}: size is {version.Size} in the entry but the file {FileName(version.Url)} is {length} bytes.");
 
-            string actual;
-            await using (var stream = File.OpenRead(path))
-                actual = Convert.ToHexStringLower(await SHA256.HashDataAsync(stream, ct));
+            var actual = await FileHash.Sha256Async(path, ct);
             if (actual != version.Sha256)
                 problems.Add($"{at}: sha256 of {FileName(version.Url)} is {actual} but the entry says {version.Sha256}.");
 

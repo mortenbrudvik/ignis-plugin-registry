@@ -11,6 +11,9 @@ public static class IndexBuilder
 {
     public const int Format = 1;
     public static readonly TimeSpan Lifetime = TimeSpan.FromDays(30);
+
+    /// <summary>The largest index build-index writes. Ignis downloads at most 5 MB, so this leaves room to act first.</summary>
+    public const int MaxBytes = 4 * 1024 * 1024;
     private const string TimeFormat = "yyyy-MM-dd'T'HH:mm:ss'Z'";
 
     public static byte[] Build(IReadOnlyList<RegistryEntry> entries, long sequence, DateTimeOffset generated)

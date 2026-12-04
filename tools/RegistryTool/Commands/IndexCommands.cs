@@ -40,7 +40,9 @@ internal static class IndexCommands
         return 0;
     }
 
-    public static async Task<int> BuildIndexAsync(string pluginsDir, string outDir, long? sequence, TimeProvider time, TextWriter stderr, CancellationToken ct)
+    public static async Task<int> BuildIndexAsync(
+        string pluginsDir, string outDir, long? sequence, TimeProvider time, TextWriter stderr, CancellationToken ct,
+        long maxBytes = IndexBuilder.MaxBytes)
     {
         if (!Directory.Exists(pluginsDir))
         {
@@ -83,6 +85,11 @@ internal static class IndexCommands
             }
         }
         var bytes = IndexBuilder.Build(loaded.Select(l => l.Entry).ToList(), number, time.GetUtcNow());
+        if (bytes.Length > maxBytes)
+        {
+            stderr.WriteLine($"The index would be {bytes.Length} bytes, more than the {maxBytes} allowed (Ignis downloads at most 5 MB); it was not built.");
+            return 1;
+        }
         var dir = Path.Combine(outDir, "v1");
         Directory.CreateDirectory(dir);
         await File.WriteAllBytesAsync(Path.Combine(dir, "index.json"), bytes, ct);

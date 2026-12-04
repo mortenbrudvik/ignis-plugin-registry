@@ -196,6 +196,28 @@ public class IndexTests
             .ShouldBe(IndexBuilder.Build([Entry("a.plugin")], 7, Generated));
     }
 
+    // Ignis downloads at most 5 MB; the registry stops at 4 MB so there is room to act before the list stops working.
+    [Fact]
+    public void The_index_limit_is_4_MB() => IndexBuilder.MaxBytes.ShouldBe(4 * 1024 * 1024);
+
+    [Fact]
+    public async Task Build_index_refuses_an_index_over_the_limit()
+    {
+        using var temp = new TempDir();
+        var plugins = Directory.CreateDirectory(Path.Combine(temp.Path, "plugins")).FullName;
+        File.WriteAllText(Path.Combine(plugins, "a.plugin.json"), EntryJson.Write(Entry("a.plugin")));
+        var size = IndexBuilder.Build([Entry("a.plugin")], 7, Generated).Length;
+        var err = new StringWriter();
+
+        (await IndexCommands.BuildIndexAsync(plugins, Path.Combine(temp.Path, "out"), 7, new FixedTime(Generated), err, CancellationToken.None, maxBytes: size - 1))
+            .ShouldBe(1);
+        err.ToString().ShouldContain($"The index would be {size} bytes");
+        File.Exists(Path.Combine(temp.Path, "out", "v1", "index.json")).ShouldBeFalse();
+
+        (await IndexCommands.BuildIndexAsync(plugins, Path.Combine(temp.Path, "out"), 7, new FixedTime(Generated), TextWriter.Null, CancellationToken.None, maxBytes: size))
+            .ShouldBe(0);
+    }
+
     [Theory]
     [InlineData("crlf")]
     [InlineData("bom")]

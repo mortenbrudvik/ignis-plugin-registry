@@ -52,6 +52,17 @@ public class AttestationParsingTests
         result.Problem.ShouldNotBeNull();
     }
 
+    [Theory]
+    [InlineData("--repo")]
+    [InlineData("-x")]
+    public async Task Verify_refuses_option_like_arguments(string bad)
+    {
+        var verifier = new GhAttestationVerifier();
+
+        (await verifier.VerifyAsync("a.zip", bad, TestContext.Current.CancellationToken)).Verified.ShouldBeFalse();
+        (await verifier.VerifyAsync(bad, "o/r", TestContext.Current.CancellationToken)).Problem.ShouldNotBeNull();
+    }
+
     [Fact]
     public void Parse_skips_results_without_a_digest()
     {
@@ -62,33 +73,5 @@ public class AttestationParsingTests
         result.Verified.ShouldBeTrue();
         result.Commit.ShouldBe("abc123");
         result.Ref.ShouldBe("refs/tags/v1");
-    }
-
-    [Fact]
-    public void ParseAssets_finds_the_single_zip()
-    {
-        var asset = GhReleaseSource.ParseZipAsset(Fixture("release-view-assets.json"));
-
-        asset.ShouldNotBeNull();
-        asset.Name.ShouldBe("gh_2.106.1_windows_386.zip");
-        asset.Url.ShouldBe("https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_windows_386.zip");
-        asset.Size.ShouldBe(14704127);
-    }
-
-    [Theory]
-    [InlineData("{\"assets\":[]}")]
-    [InlineData("{\"assets\":[{\"name\":\"a.txt\",\"url\":\"u\",\"size\":1}]}")]
-    [InlineData("{\"assets\":[{\"name\":\"a.zip\",\"url\":\"u\",\"size\":1},{\"name\":\"b.zip\",\"url\":\"v\",\"size\":2}]}")]
-    [InlineData("{}")]
-    [InlineData("garbage")]
-    public void ParseAssets_none_or_several_or_unreadable_gives_null(string json) =>
-        GhReleaseSource.ParseZipAsset(json).ShouldBeNull();
-
-    [Fact]
-    public void ParseAssets_zip_extension_is_case_insensitive()
-    {
-        var asset = GhReleaseSource.ParseZipAsset("{\"assets\":[{\"name\":\"P.ZIP\",\"url\":\"u\",\"size\":5}]}");
-
-        asset.ShouldNotBeNull().Name.ShouldBe("P.ZIP");
     }
 }

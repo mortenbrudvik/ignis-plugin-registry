@@ -5,6 +5,7 @@ namespace Ignis.PluginRegistry;
 /// <summary>What verifying a ZIP's build-provenance attestation found.</summary>
 public sealed record AttestationResult(bool Verified, string? Commit, string? Ref, string? Problem);
 
+/// <summary>Callers pass values already checked by EntryRules (a repo as owner/name) and a path they made themselves.</summary>
 public interface IAttestationVerifier
 {
     Task<AttestationResult> VerifyAsync(string zipPath, string repo, CancellationToken ct);
@@ -15,6 +16,9 @@ public sealed class GhAttestationVerifier : IAttestationVerifier
 {
     public async Task<AttestationResult> VerifyAsync(string zipPath, string repo, CancellationToken ct)
     {
+        if (zipPath.StartsWith('-') || repo.StartsWith('-'))
+            return Failed("The ZIP path and repository must not start with \"-\".");
+
         try
         {
             var (exit, stdout, stderr) = await ProcessRunner.RunAsync(

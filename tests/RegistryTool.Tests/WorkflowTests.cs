@@ -53,6 +53,7 @@ public class WorkflowTests
         Count(check, "dotnet build").ShouldBe(1);
         test.ShouldContain("dotnet test");
         text.ShouldContain("--no-renames");
+        text.ShouldContain("diff -z ");
         text.ShouldContain("fetch-depth: 0");
     }
 

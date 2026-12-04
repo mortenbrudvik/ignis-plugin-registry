@@ -6,11 +6,41 @@ namespace Ignis.PluginRegistry;
 /// <summary>Runs a program and collects what it wrote. Arguments are passed one by one, never joined into a command line.</summary>
 internal static class ProcessRunner
 {
+    private static string ResolveOnPath(string file) =>
+        Resolve(file, Environment.GetEnvironmentVariable("PATH") ?? "", Environment.GetEnvironmentVariable("PATHEXT") ?? "",
+            OperatingSystem.IsWindows(), File.Exists, Path.PathSeparator);
+
+    /// <summary>
+    /// The absolute path of a program, found only in the directories of PATH. .NET would look in the current directory
+    /// first on Unix, and the current directory can hold a program a pull request supplied.
+    /// </summary>
+    internal static string Resolve(string name, string path, string pathExt, bool isWindows, Func<string, bool> fileExists, char separator)
+    {
+        if (name.Length == 0 || name != Path.GetFileName(name))
+            throw new ArgumentException("Only a bare program name is resolved.", nameof(name));
+
+        var extensions = isWindows
+            ? (pathExt.Length == 0 ? ".COM;.EXE;.BAT;.CMD" : pathExt).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : [];
+        foreach (var raw in path.Split(separator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            var dir = raw.Trim().Trim('"');
+            if (dir.Length == 0 || !Path.IsPathRooted(dir)) continue;
+            var candidates = isWindows ? extensions.Select(e => name + e) : [name];
+            foreach (var candidate in candidates)
+            {
+                var full = Path.Combine(dir, candidate);
+                if (fileExists(full)) return full;
+            }
+        }
+        throw new System.ComponentModel.Win32Exception($"{name} was not found on PATH.");
+    }
+
     public static async Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(
         string file, IReadOnlyList<string> args, CancellationToken ct,
         IReadOnlyDictionary<string, string>? environment = null)
     {
-        var info = new ProcessStartInfo(file)
+        var info = new ProcessStartInfo(ResolveOnPath(file))
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

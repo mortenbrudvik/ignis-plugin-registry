@@ -52,16 +52,22 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          # --no-renames lists both paths of a rename. Nothing the pull request wrote is put into this script.
-          changed=$(git -c core.quotepath=false diff --no-renames --name-only "origin/$BASE_REF...HEAD")
-          if echo "$changed" | grep -q '^plugins/'; then
-            other=$(echo "$changed" | grep -v -E '^(plugins/[^/]+\.json|README\.md)$' || true)
-            if [ -n "$other" ]; then
-              echo "An entry pull request changes only plugins/<id>.json and README.md."
-              echo "These files are also changed:"
-              echo "$other"
-              exit 1
+          # --no-renames lists both paths of a rename; -z keeps names git would quote intact. Nothing the pull
+          # request wrote is put into this script.
+          entries=0
+          other=""
+          while IFS= read -r -d '' f; do
+            case "$f" in
+              plugins/*) entries=1 ;;
+            esac
+            if ! [[ "$f" =~ ^plugins/[^/]+\.json$ || "$f" == "README.md" ]]; then
+              other="$other $f"
             fi
+          done < <(git -c core.quotepath=false diff -z --no-renames --name-only "origin/$BASE_REF...HEAD")
+          if [ "$entries" = 1 ] && [ -n "$other" ]; then
+            echo "An entry pull request changes only plugins/<id>.json and README.md."
+            echo "These files are also changed (each after a space):$other"
+            exit 1
           fi
 
       - name: Check the entries

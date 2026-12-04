@@ -26,6 +26,9 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
             .Where(v => onMain is null || onMain.Versions.All(o => o.Version != v.Version))
             .ToList();
 
+        // The verified attestation of each new version, by version: the summary names the workflow that signed it.
+        var attested = new Dictionary<string, AttestationResult>(StringComparer.Ordinal);
+
         // An entry that breaks its own rules is not worth a download: its url and size can't be trusted.
         if (problems.Count == 0)
         {
@@ -33,7 +36,7 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
             {
                 try
                 {
-                    problems.AddRange(await CheckVersionAsync(entry, version, file, ct));
+                    problems.AddRange(await CheckVersionAsync(entry, version, file, attested, ct));
                 }
                 catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
                 {
@@ -43,11 +46,12 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
             }
         }
 
-        var summary = ReviewSummary.Build(entry, onMain, newVersions, withdrawals, problems, warnings);
+        var summary = ReviewSummary.Build(entry, onMain, newVersions, new ReviewFacts(withdrawals, attested), problems, warnings);
         return new CheckReport(problems, warnings, summary);
     }
 
-    private async Task<List<string>> CheckVersionAsync(RegistryEntry entry, EntryVersion version, string file, CancellationToken ct)
+    private async Task<List<string>> CheckVersionAsync(
+        RegistryEntry entry, EntryVersion version, string file, Dictionary<string, AttestationResult> attested, CancellationToken ct)
     {
         var problems = new List<string>();
         var at = $"{file}: version {version.Version}";
@@ -95,6 +99,7 @@ public sealed class EntryChecker(IReleaseSource releases, IAttestationVerifier a
                 problems.Add($"{at}: the attestation could not be verified: {attestation.Problem ?? "no reason given"}");
             else
             {
+                attested[version.Version] = attestation;
                 if (attestation.Commit != version.Commit)
                     problems.Add($"{at}: the attested commit is {attestation.Commit ?? "missing"} but the entry says {version.Commit}.");
                 var expectedRef = "refs/tags/" + version.Tag;

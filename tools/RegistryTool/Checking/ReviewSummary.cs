@@ -2,6 +2,9 @@ using System.Text;
 
 namespace Ignis.PluginRegistry;
 
+/// <summary>What check learned besides the entry: the withdrawal changes, and each new version's verified attestation.</summary>
+internal sealed record ReviewFacts(IReadOnlyList<WithdrawalChange> Withdrawals, IReadOnlyDictionary<string, AttestationResult> Attested);
+
 /// <summary>The markdown the registry owner reads to review a pull request: what each new version is and what it may do.</summary>
 internal static class ReviewSummary
 {
@@ -20,7 +23,7 @@ internal static class ReviewSummary
 
     public static string Build(
         RegistryEntry entry, RegistryEntry? onMain, IReadOnlyList<EntryVersion> newVersions,
-        IReadOnlyList<WithdrawalChange> withdrawals, IReadOnlyList<string> problems, IReadOnlyList<string> warnings)
+        ReviewFacts facts, IReadOnlyList<string> problems, IReadOnlyList<string> warnings)
     {
         var sb = new StringBuilder();
         sb.Append("## ").Append(Escape(entry.Id)).Append(onMain is null ? " (new plugin)" : "").Append("\n\n");
@@ -37,6 +40,9 @@ internal static class ReviewSummary
             if (m.Global || m.Fallback) sb.Append("- ").Append(SeesEverything).Append('\n');
             sb.Append("- ").Append(Permissions(m.Permissions)).Append('\n');
             sb.Append("- Source: ").Append(Link(entry.Repo, "tree", v.Commit)).Append('\n');
+            // Text, never a link: the reviewer reads which workflow built it, at the attested commit.
+            if (facts.Attested.TryGetValue(v.Version, out var attestation))
+                sb.Append("- Built by: ").Append(attestation.SignerWorkflow is { } signer ? Escape(signer) : "not named in the attestation").Append('\n');
             if (previous is not null)
                 sb.Append("- Changes since ").Append(Escape(previous.Version)).Append(": ")
                     .Append(Link(entry.Repo, "compare", previous.Commit + "..." + v.Commit)).Append('\n');
@@ -46,7 +52,7 @@ internal static class ReviewSummary
         if (newVersions.Count == 0)
             sb.Append("No new versions.\n\n");
 
-        AppendList(sb, "Withdrawals", withdrawals.Select(w => w.SummaryLine).ToList());
+        AppendList(sb, "Withdrawals", facts.Withdrawals.Select(w => w.SummaryLine).ToList());
         AppendList(sb, "Problems", problems);
         AppendList(sb, "Warnings", warnings);
         return sb.ToString();

@@ -20,6 +20,22 @@ public class AttestationParsingTests
     }
 
     [Fact]
+    public void Parse_reads_the_signer_workflow()
+    {
+        GhAttestationVerifier.Parse(0, Fixture("attestation-verify.json"), "").SignerWorkflow
+            .ShouldBe("https://github.com/cli/cli/.github/workflows/deployment.yml@refs/heads/trunk");
+    }
+
+    // A ZIP built on the author's own machine (a self-hosted runner) must not pass: the attestation would only say
+    // that the author's machine said so.
+    [Fact]
+    public void Gh_is_asked_to_refuse_self_hosted_runners()
+    {
+        GhAttestationVerifier.Arguments("C:/t/plugin.zip", "acme/ignis-weather").ShouldBe(
+            ["attestation", "verify", "C:/t/plugin.zip", "--repo", "acme/ignis-weather", "--deny-self-hosted-runners", "--format", "json"]);
+    }
+
+    [Fact]
     public void Parse_nonzero_exit_gives_problem_with_stderr()
     {
         var result = GhAttestationVerifier.Parse(1, "", "  verification failed: no attestations found \n");

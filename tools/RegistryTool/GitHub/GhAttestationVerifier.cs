@@ -2,8 +2,11 @@ using System.Text.Json;
 
 namespace Ignis.PluginRegistry;
 
-/// <summary>What verifying a ZIP's build-provenance attestation found.</summary>
-public sealed record AttestationResult(bool Verified, string? Commit, string? Ref, string? Problem);
+/// <summary>
+/// What verifying a ZIP's build-provenance attestation found. <see cref="SignerWorkflow"/> is the workflow that signed
+/// it (the certificate's build signer URI, <c>https://github.com/&lt;owner&gt;/&lt;repo&gt;/&lt;path&gt;@&lt;ref&gt;</c>), for the reviewer.
+/// </summary>
+public sealed record AttestationResult(bool Verified, string? Commit, string? Ref, string? Problem, string? SignerWorkflow = null);
 
 /// <summary>Callers pass values already checked by EntryRules (a repo as owner/name) and a path they made themselves.</summary>
 public interface IAttestationVerifier
@@ -21,8 +24,7 @@ public sealed class GhAttestationVerifier : IAttestationVerifier
 
         try
         {
-            var (exit, stdout, stderr) = await ProcessRunner.RunAsync(
-                "gh", ["attestation", "verify", zipPath, "--repo", repo, "--format", "json"], ct);
+            var (exit, stdout, stderr) = await ProcessRunner.RunAsync("gh", Arguments(zipPath, repo), ct);
             return Parse(exit, stdout, stderr);
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -30,6 +32,11 @@ public sealed class GhAttestationVerifier : IAttestationVerifier
             return new AttestationResult(false, null, null, $"Could not run gh: {ex.Message}");
         }
     }
+
+    // --deny-self-hosted-runners: a ZIP built on the author's own machine (a self-hosted runner) proves only that the
+    // author's machine said so; the registry takes builds made on GitHub's runners.
+    internal static string[] Arguments(string zipPath, string repo) =>
+        ["attestation", "verify", zipPath, "--repo", repo, "--deny-self-hosted-runners", "--format", "json"];
 
     /// <summary>Verified only when gh succeeded and a result names the commit the package was built from.</summary>
     internal static AttestationResult Parse(int exitCode, string stdout, string stderr)
@@ -53,7 +60,7 @@ public sealed class GhAttestationVerifier : IAttestationVerifier
                 var digest = GetString(cert, "sourceRepositoryDigest");
                 if (string.IsNullOrEmpty(digest))
                     continue;
-                return new AttestationResult(true, digest, GetString(cert, "sourceRepositoryRef"), null);
+                return new AttestationResult(true, digest, GetString(cert, "sourceRepositoryRef"), null, GetString(cert, "buildSignerURI"));
             }
         }
         catch (JsonException)

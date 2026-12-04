@@ -66,8 +66,39 @@ public class EntryCheckerTests
             throws is null ? Task.FromResult(result) : throw throws;
     }
 
-    private static AttestationResult Good(string commit = "b") =>
-        new(true, new string(commit[0], 40), "refs/tags/v0.3.0", null);
+    private const string Signer = "https://github.com/acme/ignis-weather/.github/workflows/release.yml@refs/tags/v0.3.0";
+
+    private static AttestationResult Good(string commit = "b", string? signer = Signer) =>
+        new(true, new string(commit[0], 40), "refs/tags/v0.3.0", null, signer);
+
+    [Fact]
+    public async Task Summary_names_the_workflow_that_signed_the_attestation_as_text()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip);
+
+        report.Problems.ShouldBeEmpty();
+        report.SummaryMarkdown.ShouldContain(
+            "- Built by: https:/​/github.com/acme/ignis-weather/.github/workflows/release.yml@​refs/tags/v0.3.0\n");
+        report.SummaryMarkdown.ShouldNotContain(Signer);
+    }
+
+    [Fact]
+    public async Task A_signer_workflow_is_escaped()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip, Good(signer: "[x](http://evil.example) <b>"));
+
+        report.SummaryMarkdown.ShouldNotContain("[x](http://evil");
+        report.SummaryMarkdown.ShouldNotContain("<b>");
+    }
+
+    [Fact]
+    public async Task A_missing_signer_workflow_says_so()
+    {
+        var zip = ZipBytes();
+        (await Run(EntryOf(VersionFor(zip)), zip, Good(signer: null))).SummaryMarkdown.ShouldContain("- Built by: not named in the attestation\n");
+    }
 
     private static Task<CheckReport> Run(RegistryEntry entry, byte[]? zip = null, AttestationResult? att = null,
         RegistryEntry? onMain = null, FakeReleases? releases = null, Exception? attestationThrows = null) =>

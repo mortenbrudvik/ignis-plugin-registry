@@ -28,15 +28,18 @@ internal static class ReadmeCommand
     }
 }
 
-/// <summary>Writes an entry file and then the README table that lists it.</summary>
+/// <summary>Writes an entry file and then the README table that lists it. Everything is worked out first: a failure writes nothing.</summary>
 internal static class EntryWriter
 {
     public static void Write(string pluginsDir, string readmePath, RegistryEntry entry)
     {
+        var entries = EntryFolder.LoadAll(pluginsDir).Select(l => l.Entry).Where(e => e.Id != entry.Id).Append(entry).ToList();
+        var readme = ReadmeTable.Apply(File.ReadAllText(readmePath), ReadmeTable.Render(entries));
+        var json = EntryJson.Write(entry);
+
+        var utf8 = new System.Text.UTF8Encoding(false);
         Directory.CreateDirectory(pluginsDir);
-        File.WriteAllText(Path.Combine(pluginsDir, entry.Id + ".json"), EntryJson.Write(entry), new System.Text.UTF8Encoding(false));
-        var current = File.ReadAllText(readmePath);
-        var table = ReadmeTable.Render(EntryFolder.LoadAll(pluginsDir).Select(l => l.Entry).ToList());
-        File.WriteAllText(readmePath, ReadmeTable.Apply(current, table), new System.Text.UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(pluginsDir, entry.Id + ".json"), json, utf8);
+        File.WriteAllText(readmePath, readme, utf8);
     }
 }

@@ -26,3 +26,9 @@ This table is generated from `plugins/`. Do not edit it by hand.
 ## Get your plugin listed
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Maintainer notes
+
+- Require the `test` and `check` jobs of `check.yml` on `main`.
+- Settings > Actions > General: require approval for all external contributors.
+- A pull request runs its own copy of `check.yml`, so a green check proves nothing for a pull request that changes `.github/`. Review every pull request that is not a plain entry as a code change.

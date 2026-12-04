@@ -38,12 +38,20 @@ public class ReadmeTableTests : IDisposable
     }
 
     [Fact]
+    public void Newest_is_by_version_number_not_by_position()
+    {
+        var entry = Entry("acme.weather", versions: [Version("0.9.0"), Version("0.10.0")]);
+
+        ReadmeTable.Render([entry]).ShouldContain("| 0.10.0 |");
+    }
+
+    [Fact]
     public void Leaves_out_withdrawn_plugins()
     {
         var entries = new[]
         {
-            Entry("a.gone", "acme/gone", withdrawn: "malware", versions: [Version("1.0.0")]),
-            Entry("b.allgone", "acme/allgone", versions: [Version("1.0.0", withdrawn: "bad")]),
+            Entry("a.gone", "acme/gone", withdrawn: "malware", versions: [Version("1.0.0", manifest: Manifest(name: "Gone"))]),
+            Entry("b.allgone", "acme/allgone", versions: [Version("1.0.0", withdrawn: "bad", manifest: Manifest(name: "AllGone"))]),
             Entry("c.none", "acme/none"),
             Entry("d.kept", "acme/kept", versions: [Version("1.0.0", manifest: Manifest(name: "Kept"))]),
         };
@@ -52,6 +60,7 @@ public class ReadmeTableTests : IDisposable
 
         table.ShouldContain("Kept");
         table.ShouldNotContain("Gone");
+        table.ShouldNotContain("AllGone");
         table.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length.ShouldBe(3);
     }
 
@@ -116,6 +125,8 @@ public class ReadmeTableTests : IDisposable
     [InlineData("no markers")]
     [InlineData("<!-- plugins:start -->\nonly start")]
     [InlineData("<!-- plugins:end -->\n<!-- plugins:start -->")]
+    [InlineData("<!-- plugins:start -->\n<!-- plugins:start -->\n<!-- plugins:end -->")]
+    [InlineData("<!-- plugins:start -->\n<!-- plugins:end -->\n<!-- plugins:end -->")]
     public void Apply_refuses_missing_or_misordered_markers(string readme)
     {
         var ex = Should.Throw<InvalidOperationException>(() => ReadmeTable.Apply(readme, "t"));
@@ -166,5 +177,33 @@ public class ReadmeTableTests : IDisposable
 
         File.Exists(Path.Combine(plugins, "acme.weather.json")).ShouldBeTrue();
         File.ReadAllText(readme).ShouldContain("| [Weather](https://github.com/acme/weather) | 1.0.0 |");
+    }
+
+    [Fact]
+    public void Writing_an_entry_writes_nothing_when_the_readme_has_no_markers()
+    {
+        var readme = Path.Combine(dir, "README.md");
+        File.WriteAllText(readme, "no markers");
+        var plugins = Path.Combine(dir, "plugins");
+
+        Should.Throw<InvalidOperationException>(() => EntryWriter.Write(plugins, readme, Entry("acme.weather", versions: [Version("1.0.0")])));
+
+        File.Exists(Path.Combine(plugins, "acme.weather.json")).ShouldBeFalse();
+        File.ReadAllText(readme).ShouldBe("no markers");
+    }
+
+    [Fact]
+    public void Writing_an_entry_writes_nothing_when_a_sibling_entry_is_bad()
+    {
+        var readme = Path.Combine(dir, "README.md");
+        File.WriteAllText(readme, Readme);
+        var plugins = Path.Combine(dir, "plugins");
+        Directory.CreateDirectory(plugins);
+        File.WriteAllText(Path.Combine(plugins, "broken.json"), "{ nope");
+
+        Should.Throw<InvalidOperationException>(() => EntryWriter.Write(plugins, readme, Entry("acme.weather", versions: [Version("1.0.0")])));
+
+        File.Exists(Path.Combine(plugins, "acme.weather.json")).ShouldBeFalse();
+        File.ReadAllText(readme).ShouldBe(Readme);
     }
 }

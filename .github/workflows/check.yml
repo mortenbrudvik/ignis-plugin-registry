@@ -6,23 +6,54 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  # Runs the pull request's own code. Nothing in the other job trusts what this one leaves behind.
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
+      - name: Test
+        run: dotnet test
+
+  # Never runs the pull request's code. The checker is built from the base branch (checked out in base/) and run
+  # against the pull request's files (checked out in pr/), so a pull request cannot change the tool that checks it,
+  # the SDK that builds it or the PATH it runs with.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.base_ref }}
+          path: base
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: base/global.json
+
+      - name: Build the checker from the base branch
+        working-directory: base
+        run: dotnet build tools/RegistryTool -c Release -o "$RUNNER_TEMP/tool"
+
+      - uses: actions/checkout@v7
+        with:
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+
       - name: An entry pull request changes only plugins/<id>.json and README.md
+        working-directory: pr
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
-          # Only the base branch name is used here; nothing the pull request wrote is put into this script.
-          changed=$(git diff --name-only "origin/$BASE_REF...HEAD")
+          # --no-renames lists both paths of a rename. Nothing the pull request wrote is put into this script.
+          changed=$(git -c core.quotepath=false diff --no-renames --name-only "origin/$BASE_REF...HEAD")
           if echo "$changed" | grep -q '^plugins/'; then
             other=$(echo "$changed" | grep -v -E '^(plugins/[^/]+\.json|README\.md)$' || true)
             if [ -n "$other" ]; then
@@ -33,15 +64,11 @@ jobs:
             fi
           fi
 
-      - name: Test
-        run: dotnet test
-
-      # The checker is built from the base branch, not from this pull request: the pull request is not trusted,
-      # and a changed tool could pass its own entry. The base tool still reads the pull request's plugins/ folder.
-      - name: Check the entries with the tool from the base branch
+      - name: Check the entries
+        working-directory: pr
         env:
           GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          git worktree add "$RUNNER_TEMP/base" "origin/${{ github.base_ref }}"
-          dotnet run --project "$RUNNER_TEMP/base/tools/RegistryTool" -- check --base origin/${{ github.base_ref }}
-          dotnet run --project "$RUNNER_TEMP/base/tools/RegistryTool" -- readme --check
+          dotnet "$RUNNER_TEMP/tool/RegistryTool.dll" check --base "origin/$BASE_REF"
+          dotnet "$RUNNER_TEMP/tool/RegistryTool.dll" readme --check

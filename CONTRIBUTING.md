@@ -16,7 +16,9 @@
    ```
 
    The tool downloads the ZIP, checks it, verifies its attestation, and writes `plugins/<id>.json`. It also updates the table in `README.md`.
-3. Open a pull request. It changes only `plugins/<id>.json` and `README.md`. A pull request that changes anything else next to `plugins/` is rejected by the check.
+3. Open a pull request. An entry pull request changes only `plugins/<id>.json` and `README.md`.
+
+Any pull request that changes something else (the workflows, the tool, `global.json`, `Directory.*`) is not an entry submission. The owner reviews it as a code change, and a green check does not mean it is accepted.
 
 To list a new version of a plugin that is already listed, run the same command with the new tag.
 

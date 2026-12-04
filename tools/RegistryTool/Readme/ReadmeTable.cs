@@ -33,7 +33,9 @@ public static class ReadmeTable
     {
         var start = readme.IndexOf(StartMarker, StringComparison.Ordinal);
         var end = readme.IndexOf(EndMarker, StringComparison.Ordinal);
-        if (start < 0 || end < 0 || end < start)
+        if (start < 0 || end < start
+            || readme.IndexOf(StartMarker, start + 1, StringComparison.Ordinal) >= 0
+            || readme.IndexOf(EndMarker, end + 1, StringComparison.Ordinal) >= 0)
             throw new InvalidOperationException($"README.md must hold {StartMarker} and then {EndMarker}, each once, in that order.");
         var tableStart = start + StartMarker.Length;
         return readme[..tableStart] + "\n" + table + readme[end..];

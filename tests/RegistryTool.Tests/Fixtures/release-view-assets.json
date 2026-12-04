@@ -1,0 +1,32 @@
+{
+  "assets": [
+    {
+      "apiUrl": "https://api.github.com/repos/cli/cli/releases/assets/829690796",
+      "contentType": "text/plain; charset=utf-8",
+      "createdAt": "2026-12-04T00:13:37Z",
+      "digest": "sha256:ab339c5bf27a31b17ea7f705aaaa649e96bdc5a490ae169ccf0fc66b13fe5484",
+      "downloadCount": 14167,
+      "id": "RA_kwDODKw3uc4xdBOs",
+      "label": "GitHub CLI 2.106.1 checksums",
+      "name": "gh_2.106.1_checksums.txt",
+      "size": 1971,
+      "state": "uploaded",
+      "updatedAt": "2026-12-04T00:13:37Z",
+      "url": "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_checksums.txt"
+    },
+    {
+      "apiUrl": "https://api.github.com/repos/cli/cli/releases/assets/829691000",
+      "contentType": "application/zip",
+      "createdAt": "2026-12-04T00:13:41Z",
+      "digest": "sha256:789f3b86d6799ef167b49d01b213db647304db2d18d823061dc40ad1bd02ebca",
+      "downloadCount": 102,
+      "id": "RA_kwDODKw3uc4xdBR4",
+      "label": "GitHub CLI 2.106.1 windows 386",
+      "name": "gh_2.106.1_windows_386.zip",
+      "size": 14704127,
+      "state": "uploaded",
+      "updatedAt": "2026-12-04T00:13:42Z",
+      "url": "https://github.com/cli/cli/releases/download/v2.106.1/gh_2.106.1_windows_386.zip"
+    }
+  ]
+}

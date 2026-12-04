@@ -266,12 +266,12 @@ public class PackageRulesTests
     [Fact]
     public void Missing_name_is_refused() =>
         CheckFiles("""{ "id": "a", "protocolVersion": 1, "run": { "command": "a.exe" } }""", "a.exe")
-            .Problems.ShouldHaveSingleItem().ShouldContain("name");
+            .Problems.ShouldHaveSingleItem().ShouldContain("name is required");
 
     [Fact]
     public void Bad_id_is_refused() =>
         CheckFiles("""{ "id": "..\\x", "name": "A", "protocolVersion": 1, "run": { "command": "a.exe" } }""", "a.exe")
-            .Problems.ShouldHaveSingleItem().ShouldContain("id");
+            .Problems.ShouldHaveSingleItem().ShouldContain("is not allowed");
 
     [Theory]
     [InlineData("\"PT10S\"", "under one minute")]
@@ -287,4 +287,86 @@ public class PackageRulesTests
     [Fact]
     public void Batch_file_run_command_is_refused() =>
         CheckFiles(Manifest("run.bat"), "run.bat").Problems.ShouldHaveSingleItem().ShouldContain(".exe");
+
+    [Theory]
+    [InlineData(""", "run": { "command": "weather.exe", "args": "x" }""")]
+    [InlineData(""", "icon": 5""")]
+    [InlineData(""", "logLevel": ["debug"]""")]
+    [InlineData(""", "settings": [{ "key": "k", "type": "string", "label": "K", "description": {} }]""")]
+    public void Wrong_typed_field_Ignis_declares_is_refused(string extra)
+    {
+        var manifest = extra.Contains("\"run\"")
+            ? """{ "id": "acme.weather", "name": "Weather", "protocolVersion": 1""" + extra + " }"
+            : Manifest(extra: extra);
+
+        CheckFiles(manifest, "weather.exe").Problems.ShouldHaveSingleItem().ShouldContain("could not be read");
+    }
+
+    [Fact]
+    public void Root_manifest_in_other_letter_case_wins_over_one_in_a_folder()
+    {
+        var root = Manifest().Replace("acme.weather", "acme.root");
+        var sub = Manifest().Replace("acme.weather", "acme.sub");
+
+        var r = Check(Zip(("Plugin.json", root), ("sub/plugin.json", sub), ("weather.exe", "x"), ("sub/weather.exe", "x")));
+
+        r.Id.ShouldBe("acme.root");
+    }
+
+    [Fact]
+    public void Entries_differing_only_in_letter_case_are_refused() =>
+        Check(Zip(("plugin.json", Manifest()), ("weather.exe", "x"), ("Data/a.txt", "1"), ("data/A.txt", "2")))
+            .Problems.ShouldHaveSingleItem().ShouldContain("twice");
+
+    [Fact]
+    public void Duplicate_entries_are_refused() =>
+        Check(Zip(("plugin.json", Manifest()), ("weather.exe", "x"), ("weather.exe", "y")))
+            .Problems.ShouldHaveSingleItem().ShouldContain("twice");
+
+    [Fact]
+    public void Overflowing_refresh_is_refused_not_thrown() =>
+        CheckFiles(Manifest(extra: ", \"keyword\": \"k\", \"items\": { \"refresh\": \"PT99999999999999H\" }"), "weather.exe")
+            .Problems.ShouldHaveSingleItem().ShouldContain("ISO 8601");
+
+    [Fact]
+    public void Out_of_range_number_default_is_refused_not_thrown() =>
+        Setting("""{ "key": "k", "type": "number", "label": "K", "default": 1e999 }""")
+            .ShouldContain(p => p.Contains("default"));
+
+    [Fact]
+    public void Corrupted_entry_body_is_refused_not_thrown()
+    {
+        var zip = Zip(("plugin.json", Manifest() + new string(' ', 200)), ("weather.exe", "x"));
+        var bytes = zip.ToArray();
+        for (var i = 30 + "plugin.json".Length; i < 30 + "plugin.json".Length + 8; i++)
+            bytes[i] = 0xFF;
+
+        var r = Check(new MemoryStream(bytes));
+
+        r.Problems.ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void Manifest_over_1_MB_is_refused()
+    {
+        var noise = new byte[900_000];
+        new Random(1).NextBytes(noise);
+        var big = """{ "id": "a", "name": "A", "description": " """ + Convert.ToBase64String(noise) + "\" }";
+
+        CheckFiles(big, "weather.exe").Problems.ShouldHaveSingleItem().ShouldContain("larger than 1 MB");
+    }
+
+    [Theory]
+    [InlineData("C:/evil.txt")]
+    [InlineData("a:b.txt")]
+    [InlineData("/evil.txt")]
+    [InlineData(@"\evil.txt")]
+    public void Entry_names_with_a_drive_or_root_are_refused(string name) =>
+        Check(Zip(("plugin.json", Manifest()), ("weather.exe", "x"), (name, "x")))
+            .Problems.ShouldContain(p => p.Contains("outside the plugin's folder"));
+
+    [Fact]
+    public void Deeply_nested_json_is_refused_not_thrown() =>
+        CheckFiles(Manifest(extra: ", \"x\": " + new string('[', 5000) + new string(']', 5000)), "weather.exe")
+            .Problems.ShouldHaveSingleItem().ShouldContain("could not be read");
 }

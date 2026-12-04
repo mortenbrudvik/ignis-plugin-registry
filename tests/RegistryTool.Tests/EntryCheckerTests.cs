@@ -1,0 +1,230 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using Shouldly;
+
+namespace Ignis.PluginRegistry;
+
+public class EntryCheckerTests
+{
+    private static readonly IReadOnlyCollection<string> None = [];
+
+    private const string PluginJson =
+        """{ "id": "acme.weather", "name": "Weather", "description": "Shows the weather.", "version": "0.3.0", "author": "Acme", "keyword": "wx", "protocolVersion": 1, "minIgnisVersion": "1.20.0", "run": { "command": "weather.exe" }, "permissions": ["network"], "settings": [ { "key": "city", "type": "string", "label": "City" } ] }""";
+
+    private static byte[] ZipBytes(string pluginJson = PluginJson)
+    {
+        var ms = new MemoryStream();
+        using (var zip = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            foreach (var (name, content) in new[] { ("plugin.json", pluginJson), ("weather.exe", "x") })
+            {
+                using var s = zip.CreateEntry(name).Open();
+                s.Write(Encoding.UTF8.GetBytes(content));
+            }
+        }
+        return ms.ToArray();
+    }
+
+    private static string Sha(byte[] b) => Convert.ToHexStringLower(SHA256.HashData(b));
+
+    private static ManifestSnapshot Snapshot() =>
+        new("Weather", "Shows the weather.", "Acme", "wx", 1, "1.20.0", ["network"], false, false, false, ["string"]);
+
+    private static EntryVersion VersionFor(byte[] zip, string version = "0.3.0", string commit = "b") => new(
+        version, "v" + version, new string(commit[0], 40),
+        $"https://github.com/acme/ignis-weather/releases/download/v{version}/acme.weather-{version}.zip",
+        Sha(zip), zip.Length, "2026-12-04", null, Snapshot());
+
+    private static RegistryEntry EntryOf(params EntryVersion[] v) =>
+        new("acme.weather", "acme/ignis-weather", "MIT", null, v);
+
+    private sealed class FakeReleases(byte[] zip) : IReleaseSource
+    {
+        public List<string> Downloads { get; } = [];
+        public long LastMax { get; private set; }
+        public bool Fail { get; set; }
+
+        public Task<ReleaseLookup> FindZipAsync(string repo, string tag, CancellationToken ct) =>
+            Task.FromResult(new ReleaseLookup(null, "not used"));
+
+        public Task DownloadAsync(string url, string path, long maxBytes, CancellationToken ct)
+        {
+            Downloads.Add(url);
+            LastMax = maxBytes;
+            if (Fail) throw new InvalidOperationException("The download failed.");
+            File.WriteAllBytes(path, zip);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeAttestations(AttestationResult result) : IAttestationVerifier
+    {
+        public Task<AttestationResult> VerifyAsync(string zipPath, string repo, CancellationToken ct) => Task.FromResult(result);
+    }
+
+    private static AttestationResult Good(string commit = "b") =>
+        new(true, new string(commit[0], 40), "refs/tags/v0.3.0", null);
+
+    private static Task<CheckReport> Run(RegistryEntry entry, byte[]? zip = null, AttestationResult? att = null,
+        RegistryEntry? onMain = null, FakeReleases? releases = null) =>
+        new EntryChecker(releases ?? new FakeReleases(zip ?? ZipBytes()), new FakeAttestations(att ?? Good()))
+            .CheckAsync(entry, "acme.weather.json", onMain, None, CancellationToken.None);
+
+    [Fact]
+    public async Task New_version_is_downloaded_and_checked()
+    {
+        var zip = ZipBytes();
+        var releases = new FakeReleases(zip);
+        var report = await Run(EntryOf(VersionFor(zip)), zip, releases: releases);
+
+        report.Problems.ShouldBeEmpty();
+        releases.Downloads.Count.ShouldBe(1);
+        releases.LastMax.ShouldBe(zip.Length);
+    }
+
+    [Fact]
+    public async Task Size_mismatch_is_a_problem()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip) with { Size = zip.Length + 5 }), zip);
+        report.Problems.ShouldContain(p => p.Contains("size") && p.Contains((zip.Length + 5).ToString()) && p.Contains(zip.Length.ToString()));
+    }
+
+    [Fact]
+    public async Task Hash_mismatch_names_file_and_both_hashes()
+    {
+        var zip = ZipBytes();
+        var wrong = new string('c', 64);
+        var report = await Run(EntryOf(VersionFor(zip) with { Sha256 = wrong }), zip);
+        report.Problems.ShouldContain(p =>
+            p.StartsWith("plugins/acme.weather.json") && p.Contains(wrong) && p.Contains(Sha(zip)) && p.Contains("acme.weather-0.3.0.zip"));
+    }
+
+    [Fact]
+    public async Task Manifest_snapshot_mismatch_names_the_field()
+    {
+        var zip = ZipBytes();
+        var v = VersionFor(zip);
+        var report = await Run(EntryOf(v with { Manifest = v.Manifest with { Keyword = "w", Author = "Evil" } }), zip);
+        report.Problems.ShouldContain(p => p.Contains("keyword") && p.Contains("author") && !p.Contains("name"));
+    }
+
+    [Fact]
+    public async Task Zip_id_or_version_differing_from_entry_is_a_problem()
+    {
+        var zip = ZipBytes(PluginJson.Replace("acme.weather", "acme.other").Replace("0.3.0", "0.4.0"));
+        var report = await Run(EntryOf(VersionFor(zip)), zip);
+        report.Problems.ShouldContain(p => p.Contains("id") && p.Contains("acme.other"));
+        report.Problems.ShouldContain(p => p.Contains("version") && p.Contains("0.4.0"));
+    }
+
+    [Fact]
+    public async Task Unverified_attestation_is_a_problem()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip, new AttestationResult(false, null, null, "no attestation found"));
+        report.Problems.ShouldContain(p => p.Contains("no attestation found"));
+    }
+
+    [Fact]
+    public async Task Attested_commit_differing_from_entry_is_a_problem()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip, Good("d"));
+        report.Problems.ShouldContain(p => p.Contains("commit") && p.Contains(new string('d', 40)));
+    }
+
+    [Fact]
+    public async Task Attested_ref_other_than_tag_is_a_problem()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip, new AttestationResult(true, new string('b', 40), "refs/heads/main", null));
+        report.Problems.ShouldContain(p => p.Contains("refs/heads/main") && p.Contains("refs/tags/v0.3.0"));
+    }
+
+    [Fact]
+    public async Task Download_failure_is_a_problem_naming_the_url()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)), zip, releases: new FakeReleases(zip) { Fail = true });
+        report.Problems.ShouldContain(p => p.Contains("acme.weather-0.3.0.zip") && p.Contains("The download failed."));
+    }
+
+    [Fact]
+    public async Task Entry_problems_skip_the_download()
+    {
+        var zip = ZipBytes();
+        var releases = new FakeReleases(zip);
+        var report = await Run(EntryOf(VersionFor(zip) with { Tag = "wrong" }), zip, releases: releases);
+        report.Problems.ShouldNotBeEmpty();
+        releases.Downloads.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Versions_already_on_main_are_not_downloaded()
+    {
+        var zip = ZipBytes();
+        var old = VersionFor(zip, "0.2.0", "a");
+        var releases = new FakeReleases(zip);
+        var report = await Run(EntryOf(old), zip, releases: releases, onMain: EntryOf(old));
+        report.Problems.ShouldBeEmpty();
+        releases.Downloads.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Changed_repo_is_a_warning_not_a_problem()
+    {
+        var zip = ZipBytes();
+        var old = VersionFor(zip, "0.2.0", "a");
+        var v = VersionFor(zip) with { Url = "https://github.com/evil/fork/releases/download/v0.3.0/acme.weather-0.3.0.zip" };
+        var entry = EntryOf(old, v) with { Repo = "evil/fork" };
+        var report = await Run(entry, zip, att: Good(), onMain: EntryOf(old));
+        report.Problems.ShouldNotContain(p => p.Contains("repo"));
+        report.Warnings.ShouldContain(w => w.Contains("acme/ignis-weather") && w.Contains("evil/fork"));
+        report.SummaryMarkdown.ShouldContain("evil/fork");
+    }
+
+    [Fact]
+    public async Task Summary_has_permissions_in_words_and_compare_link()
+    {
+        var zip = ZipBytes();
+        var old = VersionFor(zip, "0.2.0", "a");
+        var report = await Run(EntryOf(old, VersionFor(zip)), zip, onMain: EntryOf(old));
+
+        report.SummaryMarkdown.ShouldContain("Can use the network.");
+        report.SummaryMarkdown.ShouldContain($"https://github.com/acme/ignis-weather/compare/{new string('a', 40)}...{new string('b', 40)}");
+        report.SummaryMarkdown.ShouldContain($"https://github.com/acme/ignis-weather/tree/{new string('b', 40)}");
+        report.SummaryMarkdown.ShouldContain("acme.weather");
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Summary_says_sees_everything_for_global_or_fallback(bool global, bool fallback)
+    {
+        var zip = ZipBytes(PluginJson.Replace("\"permissions\"", $"\"global\": {global.ToString().ToLowerInvariant()}, \"fallback\": {fallback.ToString().ToLowerInvariant()}, \"permissions\""));
+        var v = VersionFor(zip);
+        var report = await Run(EntryOf(v with { Manifest = v.Manifest with { Global = global, Fallback = fallback } }), zip);
+        report.SummaryMarkdown.ShouldContain("Sees everything you type in Ignis.");
+    }
+
+    [Fact]
+    public async Task Summary_does_not_say_it_for_a_plain_plugin()
+    {
+        var zip = ZipBytes();
+        (await Run(EntryOf(VersionFor(zip)), zip)).SummaryMarkdown.ShouldNotContain("Sees everything");
+    }
+
+    [Fact]
+    public async Task Values_from_the_entry_are_escaped_in_the_summary()
+    {
+        var zip = ZipBytes();
+        var v = VersionFor(zip);
+        var evil = v with { Manifest = v.Manifest with { Name = "<img src=x>[a](http://evil)", Author = "*bold*" } };
+        var report = await Run(EntryOf(evil), zip);
+        report.SummaryMarkdown.ShouldNotContain("<img");
+        report.SummaryMarkdown.ShouldNotContain("[a](http://evil)");
+        report.SummaryMarkdown.ShouldNotContain("*bold*");
+    }
+}

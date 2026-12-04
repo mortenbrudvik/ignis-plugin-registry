@@ -7,12 +7,21 @@ public interface IRepositoryInfo
 {
     /// <summary>The repository's SPDX license identifier, or null when GitHub recognises none.</summary>
     Task<string?> LicenseAsync(string repo, CancellationToken ct);
+
+    /// <summary>The repository's <c>owner/name</c> as GitHub spells it (letter case, and the new name after a rename), or null when GitHub gives none.</summary>
+    Task<string?> CanonicalNameAsync(string repo, CancellationToken ct);
 }
 
 /// <summary>Asks `gh repo view`, which uses the signed-in user's credentials.</summary>
 public sealed class GhRepositoryInfo : IRepositoryInfo
 {
-    public async Task<string?> LicenseAsync(string repo, CancellationToken ct)
+    public async Task<string?> LicenseAsync(string repo, CancellationToken ct) =>
+        ParseLicense(await ViewAsync(repo, "licenseInfo", ct));
+
+    public async Task<string?> CanonicalNameAsync(string repo, CancellationToken ct) =>
+        ParseNameWithOwner(await ViewAsync(repo, "nameWithOwner", ct));
+
+    private static async Task<string> ViewAsync(string repo, string field, CancellationToken ct)
     {
         if (repo.StartsWith('-'))
             throw new InvalidOperationException("The repository must not start with \"-\".");
@@ -20,7 +29,7 @@ public sealed class GhRepositoryInfo : IRepositoryInfo
         (int ExitCode, string Stdout, string Stderr) result;
         try
         {
-            result = await ProcessRunner.RunAsync("gh", ["repo", "view", repo, "--json", "licenseInfo"], ct);
+            result = await ProcessRunner.RunAsync("gh", ["repo", "view", repo, "--json", field], ct);
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
@@ -28,7 +37,25 @@ public sealed class GhRepositoryInfo : IRepositoryInfo
         }
         if (result.ExitCode != 0)
             throw new InvalidOperationException($"gh repo view {repo} failed (exit code {result.ExitCode}): {result.Stderr.Trim()}");
-        return ParseLicense(result.Stdout);
+        return result.Stdout;
+    }
+
+    internal static string? ParseNameWithOwner(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("nameWithOwner", out var name)
+                && name.ValueKind == JsonValueKind.String
+                && name.GetString() is { Length: > 0 } value
+                ? value
+                : null;
+        }
+        catch (JsonException)
+        {
+            throw new InvalidOperationException("gh repo view gave output that is not JSON.");
+        }
     }
 
     internal static string? ParseLicense(string json)

@@ -42,11 +42,17 @@ public class AddVersionTests
     {
         public long LastMax { get; private set; }
         public string? DownloadedTo { get; private set; }
+        public string? AskedRepo { get; private set; }
 
-        public Task<ReleaseLookup> FindZipAsync(string repo, string tag, CancellationToken ct) =>
-            Task.FromResult(problem is not null
+        // GitHub writes the download url with the repository's own spelling of its name, as the fake does.
+        public Task<ReleaseLookup> FindZipAsync(string repo, string tag, CancellationToken ct)
+        {
+            AskedRepo = repo;
+            return Task.FromResult(problem is not null
                 ? new ReleaseLookup(null, problem)
-                : new ReleaseLookup(new ReleaseAsset("acme.weather-0.3.0.zip", Url("0.3.0"), zip.Length), null));
+                : new ReleaseLookup(new ReleaseAsset("acme.weather-0.3.0.zip",
+                    $"https://github.com/{repo}/releases/download/v0.3.0/acme.weather-0.3.0.zip", zip.Length), null));
+        }
 
         public Task DownloadAsync(string url, string path, long maxBytes, CancellationToken ct)
         {
@@ -60,17 +66,28 @@ public class AddVersionTests
 
     private sealed class FakeAttestations(AttestationResult result) : IAttestationVerifier
     {
-        public Task<AttestationResult> VerifyAsync(string zipPath, string repo, CancellationToken ct) => Task.FromResult(result);
+        public string? AskedRepo { get; private set; }
+
+        public Task<AttestationResult> VerifyAsync(string zipPath, string repo, CancellationToken ct)
+        {
+            AskedRepo = repo;
+            return Task.FromResult(result);
+        }
     }
 
-    private sealed class FakeRepoInfo(string? license) : IRepositoryInfo
+    private sealed class FakeRepoInfo(string? license, string? canonical = "acme/ignis-weather") : IRepositoryInfo
     {
         public int Calls { get; private set; }
+        public string? LicenseAskedFor { get; private set; }
+
         public Task<string?> LicenseAsync(string repo, CancellationToken ct)
         {
             Calls++;
+            LicenseAskedFor = repo;
             return Task.FromResult(license);
         }
+
+        public Task<string?> CanonicalNameAsync(string repo, CancellationToken ct) => Task.FromResult(canonical);
     }
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
@@ -222,5 +239,64 @@ public class AddVersionTests
     {
         (await Failure(Run(lookupProblem: "No release has the tag v0.3.0."))).ShouldContain("No release has the tag v0.3.0.");
         (await Failure(Run(failDownload: true))).ShouldContain("The download failed.");
+    }
+
+    // add-version takes the repository's name as GitHub spells it, whatever the author typed.
+
+    private sealed class Folder : IDisposable
+    {
+        public string Path { get; } = Directory.CreateTempSubdirectory("registry-add").FullName;
+        public void Dispose() => Directory.Delete(Path, true);
+    }
+
+    [Fact]
+    public async Task The_repo_is_used_as_github_spells_it()
+    {
+        using var plugins = new Folder();
+        var releases = new FakeReleases(ZipBytes());
+        var attestations = new FakeAttestations(Good());
+        var info = new FakeRepoInfo("MIT", canonical: "Acme/Ignis-Weather");
+
+        var entry = await AddVersion.RunInFolderAsync(plugins.Path, "acme/IGNIS-weather", "v0.3.0",
+            releases, attestations, info, Today, CancellationToken.None);
+
+        entry.Repo.ShouldBe("Acme/Ignis-Weather");
+        entry.Versions[0].Url.ShouldStartWith("https://github.com/Acme/Ignis-Weather/");
+        releases.AskedRepo.ShouldBe("Acme/Ignis-Weather");
+        attestations.AskedRepo.ShouldBe("Acme/Ignis-Weather");
+        info.LicenseAskedFor.ShouldBe("Acme/Ignis-Weather");
+    }
+
+    [Fact]
+    public async Task An_existing_entry_is_found_by_the_canonical_name()
+    {
+        using var plugins = new Folder();
+        File.WriteAllText(System.IO.Path.Combine(plugins.Path, "acme.weather.json"), EntryJson.Write(Existing(Listed("0.2.0"))));
+
+        var entry = await AddVersion.RunInFolderAsync(plugins.Path, "ACME/Ignis-Weather", "v0.3.0",
+            new FakeReleases(ZipBytes()), new FakeAttestations(Good()), new FakeRepoInfo("MIT"), Today, CancellationToken.None);
+
+        entry.Repo.ShouldBe("acme/ignis-weather");
+        entry.Versions.Select(v => v.Version).ShouldBe(["0.3.0", "0.2.0"]);
+    }
+
+    [Fact]
+    public async Task A_repo_github_gives_no_name_for_is_refused()
+    {
+        using var plugins = new Folder();
+
+        var message = await Failure(AddVersion.RunInFolderAsync(plugins.Path, "acme/ignis-weather", "v0.3.0",
+            new FakeReleases(ZipBytes()), new FakeAttestations(Good()), new FakeRepoInfo("MIT", canonical: null), Today, CancellationToken.None));
+
+        message.ShouldContain("acme/ignis-weather");
+    }
+
+    [Fact]
+    public void Name_with_owner_is_read_from_gh_output()
+    {
+        GhRepositoryInfo.ParseNameWithOwner("""{"nameWithOwner":"Acme/Ignis-Weather"}""").ShouldBe("Acme/Ignis-Weather");
+        GhRepositoryInfo.ParseNameWithOwner("""{}""").ShouldBeNull();
+        GhRepositoryInfo.ParseNameWithOwner("""{"nameWithOwner":""}""").ShouldBeNull();
+        Should.Throw<InvalidOperationException>(() => GhRepositoryInfo.ParseNameWithOwner("not json"));
     }
 }

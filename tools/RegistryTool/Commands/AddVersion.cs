@@ -8,6 +8,21 @@ namespace Ignis.PluginRegistry;
 /// </summary>
 public static class AddVersion
 {
+    /// <summary>
+    /// add-version as the command runs it: the repository's name is taken as GitHub spells it, the entry that names it
+    /// is looked up in <paramref name="pluginsDir"/>, and the version is added. Nothing is written.
+    /// </summary>
+    public static async Task<RegistryEntry> RunInFolderAsync(
+        string pluginsDir, string repo, string tag,
+        IReleaseSource releases, IAttestationVerifier attestations, IRepositoryInfo repoInfo,
+        TimeProvider time, CancellationToken ct)
+    {
+        var canonical = await repoInfo.CanonicalNameAsync(repo, ct)
+            ?? throw new InvalidOperationException($"GitHub gave no name for the repository {repo}; check that it exists and is public.");
+        var (existing, otherIds) = EntryFolder.Lookup(pluginsDir, canonical);
+        return await RunAsync(canonical, tag, existing, otherIds, releases, attestations, repoInfo, time, ct);
+    }
+
     public static async Task<RegistryEntry> RunAsync(
         string repo, string tag, RegistryEntry? existing, IReadOnlyCollection<string> otherIds,
         IReleaseSource releases, IAttestationVerifier attestations, IRepositoryInfo repoInfo,

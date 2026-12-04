@@ -110,21 +110,9 @@ internal static class Program
             return 2;
         }
 
-        RegistryEntry? existing;
-        IReadOnlyCollection<string> otherIds;
         try
         {
-            (existing, otherIds) = EntryFolder.Lookup("plugins", repo);
-        }
-        catch (InvalidOperationException ex)
-        {
-            Console.Error.WriteLine(ex.Message);
-            return 1;
-        }
-
-        try
-        {
-            var result = await AddVersion.RunAsync(repo, tag, existing, otherIds, new GhReleaseSource(),
+            var result = await AddVersion.RunInFolderAsync("plugins", repo, tag, new GhReleaseSource(),
                 new GhAttestationVerifier(), new GhRepositoryInfo(), TimeProvider.System, CancellationToken.None);
             EntryWriter.Write("plugins", "README.md", result);
             Console.WriteLine($"Wrote plugins/{result.Id}.json (version {result.Versions[0].Version})");

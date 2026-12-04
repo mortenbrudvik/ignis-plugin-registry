@@ -104,6 +104,7 @@ public class EntryRulesTests
         Check(Entry(Version() with { Commit = new string('a', 40) + "\n" })).ShouldContain(p => p.Contains("commit"));
         Check(Entry(Version() with { Version = "0.3.0\n", Tag = "v0.3.0\n" })).ShouldContain(p => p.Contains("three numbers"));
         Check(Entry() with { Id = "acme.weather\n" }, "acme.weather\n.json").ShouldContain(p => p.Contains("is not allowed"));
+        Check(Entry() with { Repo = "acme/ignis-weather\n" }).ShouldContain(p => p.Contains("must be written owner/name"));
     }
 
     [Fact]

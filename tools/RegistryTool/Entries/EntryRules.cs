@@ -10,7 +10,8 @@ public static partial class EntryRules
     [GeneratedRegex("^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\\..*)?\\z", RegexOptions.IgnoreCase)] private static partial Regex ReservedDeviceName();
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\z")] private static partial Regex IdPattern();
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\\z")] private static partial Regex RepoPattern();
-    [GeneratedRegex("^[0-9]+\\.[0-9]+\\.[0-9]+\\z")] private static partial Regex VersionPattern();
+    // Three numbers without leading zeros, so a version has one spelling ("1.2.3", never "01.2.3").
+    [GeneratedRegex("^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\z")] private static partial Regex VersionPattern();
     [GeneratedRegex("^[0-9a-f]{40}\\z")] private static partial Regex CommitPattern();
     [GeneratedRegex("^[0-9a-f]{64}\\z")] private static partial Regex Sha256Pattern();
 
@@ -65,7 +66,7 @@ public static partial class EntryRules
         var at = $"{file}: version {v.Version}";
 
         if (!VersionPattern().IsMatch(v.Version))
-            problems.Add($"{file}: version \"{v.Version}\" must be three numbers like 1.2.3.");
+            problems.Add($"{file}: version \"{v.Version}\" must be three numbers like 1.2.3, without leading zeros.");
 
         if (v.Tag != "v" + v.Version)
             problems.Add($"{at}: tag \"{v.Tag}\" must be \"v{v.Version}\".");

@@ -85,6 +85,9 @@ public class EntryRulesTests
     [InlineData("1.0")]
     [InlineData("1.0.0-beta")]
     [InlineData("v1.0.0")]
+    [InlineData("01.0.0")]
+    [InlineData("1.02.0")]
+    [InlineData("1.0.00")]
     public void Version_must_be_three_numbers(string version) =>
         Check(Entry(Version() with
             {
@@ -92,7 +95,14 @@ public class EntryRulesTests
                 Tag = "v" + version,
                 Url = $"https://github.com/acme/ignis-weather/releases/download/v{version}/a.zip",
             }))
-            .ShouldBe([$"plugins/acme.weather.json: version \"{version}\" must be three numbers like 1.2.3."]);
+            .ShouldBe([$"plugins/acme.weather.json: version \"{version}\" must be three numbers like 1.2.3, without leading zeros."]);
+
+    [Theory]
+    [InlineData("0.0.0")]
+    [InlineData("10.20.30")]
+    [InlineData("1.0.0")]
+    public void Versions_without_leading_zeros_are_allowed(string version) =>
+        Check(Entry(Version(version))).ShouldBeEmpty();
 
     [Fact]
     public void Duplicate_versions_are_refused() =>

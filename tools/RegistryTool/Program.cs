@@ -61,16 +61,16 @@ internal static class Program
             return 2;
         }
 
-        var files = Directory.Exists("plugins") ? Directory.GetFiles("plugins", "*.json") : [];
-        RegistryEntry? existing = null;
-        var otherIds = new List<string>();
-        foreach (var file in files)
+        RegistryEntry? existing;
+        IReadOnlyCollection<string> otherIds;
+        try
         {
-            var entry = EntryJson.Read(await File.ReadAllTextAsync(file));
-            if (string.Equals(entry.Repo, repo, StringComparison.OrdinalIgnoreCase))
-                existing = entry;
-            else
-                otherIds.Add(Path.GetFileNameWithoutExtension(file));
+            (existing, otherIds) = EntryFolder.Lookup("plugins", repo);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
         }
 
         try

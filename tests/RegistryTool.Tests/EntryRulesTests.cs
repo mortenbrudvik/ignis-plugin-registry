@@ -165,4 +165,22 @@ public class EntryRulesTests
         Check(Entry(v) with { Repo = "acme/other" }, onMain: Entry())
             .ShouldNotContain(p => p.Contains("repo"));
     }
+
+    [Theory]
+    [InlineData("con")]
+    [InlineData("NUL")]
+    [InlineData("com1")]
+    [InlineData("LPT9")]
+    [InlineData("con.tools")]
+    [InlineData("NUL.x")]
+    public void Windows_device_names_are_refused_as_ids(string id) =>
+        Check(Entry() with { Id = id }, id + ".json").ShouldContain($"plugins/{id}.json: The id \"{id}\" is a name Windows reserves.");
+
+    [Theory]
+    [InlineData("console")]
+    [InlineData("acme.con")]
+    [InlineData("com10")]
+    [InlineData("com0")]
+    public void Near_misses_of_device_names_stay_allowed(string id) =>
+        Check(Entry() with { Id = id }, id + ".json").ShouldNotContain(p => p.Contains("Windows reserves"));
 }

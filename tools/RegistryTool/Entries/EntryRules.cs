@@ -6,6 +6,8 @@ namespace Ignis.PluginRegistry;
 /// <summary>The rules an entry file must follow. Problems are sentences a plugin author can act on; an empty list means the entry is fine.</summary>
 public static partial class EntryRules
 {
+    // Windows treats these as the device even with an extension ("con.tools"), so they can't be file names.
+    [GeneratedRegex("^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\\..*)?\\z", RegexOptions.IgnoreCase)] private static partial Regex ReservedDeviceName();
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\z")] private static partial Regex IdPattern();
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\\z")] private static partial Regex RepoPattern();
     [GeneratedRegex("^[0-9]+\\.[0-9]+\\.[0-9]+\\z")] private static partial Regex VersionPattern();
@@ -27,6 +29,9 @@ public static partial class EntryRules
 
         if (!IdPattern().IsMatch(entry.Id))
             problems.Add($"{file}: id \"{entry.Id}\" is not allowed; use letters, digits, '.', '_' and '-', start with a letter or digit, at most 128 characters.");
+
+        if (ReservedDeviceName().IsMatch(entry.Id))
+            problems.Add($"{file}: The id \"{entry.Id}\" is a name Windows reserves.");
 
         var clash = otherIds.FirstOrDefault(o => string.Equals(o, entry.Id, StringComparison.OrdinalIgnoreCase));
         if (clash is not null)

@@ -200,6 +200,56 @@ public class EntryRulesTests
             .ShouldNotContain(p => p.Contains("repo"));
     }
 
+    private static EntryVersion In(string repo, string version) => Version(version) with
+    {
+        Url = $"https://github.com/{repo}/releases/download/v{version}/acme.weather-{version}.zip",
+    };
+
+    // A listed version keeps the url it was listed with; after a repo change only its shape is checked.
+    [Fact]
+    public void After_a_repo_change_listed_versions_keep_their_old_url_and_new_ones_need_the_new_repo()
+    {
+        var onMain = Entry(Version("0.3.0"));
+        var entry = Entry(Version("0.3.0"), In("acme/moved", "0.4.0")) with { Repo = "acme/moved" };
+
+        Check(entry, onMain: onMain).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void After_a_repo_change_a_new_version_at_the_old_repo_is_refused()
+    {
+        var onMain = Entry(Version("0.3.0"));
+        var entry = Entry(Version("0.3.0"), Version("0.4.0")) with { Repo = "acme/moved" };
+
+        Check(entry, onMain: onMain).ShouldBe([
+            "plugins/acme.weather.json: version 0.4.0: url \"https://github.com/acme/ignis-weather/releases/download/v0.4.0/acme.weather-0.4.0.zip\" must be https://github.com/acme/moved/releases/download/v0.4.0/ followed by a file name ending .zip.",
+        ]);
+    }
+
+    [Theory]
+    [InlineData("https://github.com/-bad/x/releases/download/v0.3.0/a.zip")]
+    [InlineData("https://github.com/acme/releases/download/v0.3.0/a.zip")]
+    [InlineData("https://github.com/acme/x/releases/download/v0.3.1/a.zip")]
+    [InlineData("https://github.com/acme/x/releases/download/v0.3.0/a.tar")]
+    [InlineData("https://github.com/acme/x/releases/download/v0.3.0/sub/a.zip")]
+    [InlineData("http://github.com/acme/x/releases/download/v0.3.0/a.zip")]
+    public void A_listed_version_from_another_repo_still_needs_the_shape_of_a_release_asset(string url)
+    {
+        var listed = Version() with { Url = url };
+
+        EntryRules.CheckListed(Entry(listed), "acme.weather.json", None)
+            .ShouldContain(p => p.Contains("url") && p.Contains(url));
+    }
+
+    [Fact]
+    public void A_merged_entry_whose_older_versions_name_its_old_repo_is_fine()
+    {
+        var entry = Entry(In("acme/moved", "0.4.0"), Version("0.3.0")) with { Repo = "acme/moved" };
+
+        EntryRules.CheckListed(entry, "acme.weather.json", None).ShouldBeEmpty();
+        Check(entry).ShouldContain(p => p.Contains("version 0.3.0: url"));
+    }
+
     [Theory]
     [InlineData("con")]
     [InlineData("NUL")]

@@ -15,12 +15,25 @@ public static partial class EntryRules
     [GeneratedRegex("^[0-9a-f]{40}\\z")] private static partial Regex CommitPattern();
     [GeneratedRegex("^[0-9a-f]{64}\\z")] private static partial Regex Sha256Pattern();
 
+    /// <summary>
+    /// Checks an entry that is already merged, as build-index does: every version in it was checked when it was added,
+    /// so, like a version already on main in <see cref="Check"/>, a version's url must have the shape of a release
+    /// asset but may name the repository the plugin had then.
+    /// </summary>
+    public static IReadOnlyList<string> CheckListed(RegistryEntry entry, string fileName, IReadOnlyCollection<string> otherIds) =>
+        Check(entry, fileName, otherIds, onMain: null, isListed: _ => true);
+
     /// <param name="entry">The entry as it is in the pull request.</param>
     /// <param name="fileName">Its file name, for example <c>acme.weather.json</c>.</param>
     /// <param name="otherIds">The ids of the other entries in the registry.</param>
     /// <param name="onMain">The same entry as it is on main, or null for a new plugin.</param>
     public static IReadOnlyList<string> Check(
-        RegistryEntry entry, string fileName, IReadOnlyCollection<string> otherIds, RegistryEntry? onMain)
+        RegistryEntry entry, string fileName, IReadOnlyCollection<string> otherIds, RegistryEntry? onMain) =>
+        Check(entry, fileName, otherIds, onMain, v => onMain?.Versions.Any(o => o.Version == v.Version) == true);
+
+    private static IReadOnlyList<string> Check(
+        RegistryEntry entry, string fileName, IReadOnlyCollection<string> otherIds, RegistryEntry? onMain,
+        Func<EntryVersion, bool> isListed)
     {
         var problems = new List<string>();
         var file = $"plugins/{fileName}";
@@ -52,7 +65,7 @@ public static partial class EntryRules
         {
             if (!seen.Add(v.Version))
                 problems.Add($"{file}: version {v.Version} is listed twice.");
-            CheckVersion(entry, v, file, problems);
+            CheckVersion(entry, v, isListed(v), file, problems);
         }
 
         if (onMain is not null)
@@ -61,7 +74,9 @@ public static partial class EntryRules
         return problems;
     }
 
-    private static void CheckVersion(RegistryEntry entry, EntryVersion v, string file, List<string> problems)
+    // A listed version can't change (CheckListedVersions), so its url is the one it was listed with: after a repo
+    // change it names the old repository, which is fine. A new version must come from the entry's repo as it is now.
+    private static void CheckVersion(RegistryEntry entry, EntryVersion v, bool listed, string file, List<string> problems)
     {
         var at = $"{file}: version {v.Version}";
 
@@ -74,8 +89,8 @@ public static partial class EntryRules
         if (!CommitPattern().IsMatch(v.Commit))
             problems.Add($"{at}: commit \"{v.Commit}\" must be 40 lowercase hex characters.");
 
-        if (!IsReleaseAsset(entry.Repo, v.Tag, v.Url))
-            problems.Add($"{at}: url \"{v.Url}\" must be https://github.com/{entry.Repo}/releases/download/{v.Tag}/ followed by a file name ending .zip.");
+        if (!IsReleaseAsset(listed ? null : entry.Repo, v.Tag, v.Url))
+            problems.Add($"{at}: url \"{v.Url}\" must be https://github.com/{(listed ? "<owner>/<name>" : entry.Repo)}/releases/download/{v.Tag}/ followed by a file name ending .zip.");
 
         if (!Sha256Pattern().IsMatch(v.Sha256))
             problems.Add($"{at}: sha256 \"{v.Sha256}\" must be 64 lowercase hex characters.");
@@ -98,14 +113,20 @@ public static partial class EntryRules
                 problems.Add($"{at}: manifest setting type \"{t}\" is not one the registry allows.");
     }
 
-    private static bool IsReleaseAsset(string repo, string tag, string url)
+    /// <summary>https://github.com/&lt;owner&gt;/&lt;name&gt;/releases/download/&lt;tag&gt;/&lt;file&gt;.zip, of <paramref name="repo"/> when it is given.</summary>
+    private static bool IsReleaseAsset(string? repo, string tag, string url)
     {
-        var prefix = $"https://github.com/{repo}/releases/download/{tag}/";
-        if (!url.StartsWith(prefix, StringComparison.Ordinal)) return false;
-        var name = url[prefix.Length..];
+        const string Host = "https://github.com/";
+        if (!url.StartsWith(Host, StringComparison.Ordinal)) return false;
+        // owner, name, "releases", "download", tag, file: a tag with a '/' (not a valid tag) gives more parts and fails.
+        var parts = url[Host.Length..].Split('/');
+        if (parts.Length != 6 || parts[2] != "releases" || parts[3] != "download" || parts[4] != tag) return false;
+        var urlRepo = parts[0] + "/" + parts[1];
+        if (!RepoPattern().IsMatch(urlRepo) || (repo is not null && urlRepo != repo)) return false;
+        var name = parts[5];
         return name.Length > ".zip".Length
             && name.EndsWith(".zip", StringComparison.Ordinal)
-            && name.IndexOfAny(['/', '?', '#', ' ']) < 0;
+            && name.IndexOfAny(['?', '#', ' ']) < 0;
     }
 
     private static void CheckListedVersions(RegistryEntry entry, RegistryEntry onMain, string file, List<string> problems)

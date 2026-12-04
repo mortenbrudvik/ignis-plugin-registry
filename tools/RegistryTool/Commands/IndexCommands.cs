@@ -57,7 +57,7 @@ internal static class IndexCommands
         foreach (var (file, entry) in loaded)
         {
             var others = loaded.Where(l => l.FileName != file).Select(l => Path.GetFileNameWithoutExtension(l.FileName)).ToList();
-            problems.AddRange(EntryRules.Check(entry, file, others, null));
+            problems.AddRange(EntryRules.CheckListed(entry, file, others));
         }
         if (problems.Count > 0)
         {

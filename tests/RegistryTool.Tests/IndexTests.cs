@@ -196,6 +196,24 @@ public class IndexTests
             .ShouldBe(IndexBuilder.Build([Entry("a.plugin")], 7, Generated));
     }
 
+    // A merged repo change leaves the older versions at the old repo's url; the index is still built.
+    [Fact]
+    public async Task Build_index_takes_an_entry_whose_older_versions_name_its_old_repo()
+    {
+        using var temp = new TempDir();
+        var plugins = Directory.CreateDirectory(Path.Combine(temp.Path, "plugins")).FullName;
+        var old = Entry("a.plugin").Versions[0];
+        var moved = EntryRulesTests.Version("0.4.0") with { Url = "https://github.com/acme/moved/releases/download/v0.4.0/a.plugin-0.4.0.zip" };
+        var entry = Entry("a.plugin") with { Repo = "acme/moved", Versions = [moved, old] };
+        File.WriteAllText(Path.Combine(plugins, "a.plugin.json"), EntryJson.Write(entry));
+        var err = new StringWriter();
+
+        var exit = await IndexCommands.BuildIndexAsync(plugins, Path.Combine(temp.Path, "out"), 7, new FixedTime(Generated), err, CancellationToken.None);
+
+        err.ToString().ShouldBeEmpty();
+        exit.ShouldBe(0);
+    }
+
     [Fact]
     public void Keygen_writes_the_public_key_only_and_refuses_to_replace_it()
     {

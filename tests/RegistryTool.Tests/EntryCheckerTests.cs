@@ -182,8 +182,10 @@ public class EntryCheckerTests
         var old = VersionFor(zip, "0.2.0", "a");
         var v = VersionFor(zip) with { Url = "https://github.com/evil/fork/releases/download/v0.3.0/acme.weather-0.3.0.zip" };
         var entry = EntryOf(old, v) with { Repo = "evil/fork" };
-        var report = await Run(entry, zip, att: Good(), onMain: EntryOf(old));
-        report.Problems.ShouldNotContain(p => p.Contains("repo"));
+        var releases = new FakeReleases(zip);
+        var report = await Run(entry, zip, att: Good(), onMain: EntryOf(old), releases: releases);
+        report.Problems.ShouldBeEmpty();
+        releases.Downloads.ShouldBe([v.Url]);
         report.Warnings.ShouldContain(w => w.Contains("acme/ignis-weather") && w.Contains("evil/fork"));
         report.SummaryMarkdown.ShouldContain("evil/fork");
     }

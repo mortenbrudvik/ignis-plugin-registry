@@ -39,7 +39,7 @@ public sealed class GitEntrySource : IEntrySource
     {
         if (baseRef.StartsWith('-')) throw new InvalidOperationException("The base ref must not start with \"-\".");
 
-        var diff = await GitAsync(ct, "-c", "core.quotepath=false", "diff", "--name-only", "--no-renames", $"{baseRef}...HEAD", "--", "plugins/");
+        var diff = await GitAsync(ct, DiffArguments(baseRef));
         if (diff.ExitCode != 0)
             throw new InvalidOperationException($"git diff failed: {diff.Stderr.Trim()}");
 
@@ -65,10 +65,10 @@ public sealed class GitEntrySource : IEntrySource
 
     public async Task<IReadOnlyCollection<string>> OtherIdsAsync(CancellationToken ct)
     {
-        var tree = await GitAsync(ct, "-c", "core.quotepath=false", "ls-tree", "--name-only", "HEAD", "plugins/");
+        var tree = await GitAsync(ct, LsTreeArguments);
         if (tree.ExitCode != 0)
             throw new InvalidOperationException($"git ls-tree failed: {tree.Stderr.Trim()}");
-        return Lines(tree.Stdout).Where(IsEntryPath).Select(p => p["plugins/".Length..^".json".Length]).ToList();
+        return EntryIds(tree.Stdout);
     }
 
     /// <summary><c>plugins/&lt;name&gt;.json</c>: directly in plugins/, ending in exactly ".json", with a name.</summary>
@@ -78,12 +78,25 @@ public sealed class GitEntrySource : IEntrySource
         && path.Length > "plugins/.json".Length
         && path.IndexOf('/', "plugins/".Length) < 0;
 
-    /// <summary>The paths under plugins/ from <c>git diff --name-only</c>, entry files and strays alike.</summary>
+    /// <summary>The paths under plugins/ from <c>git diff -z --name-only</c>, entry files and strays alike.</summary>
     public static IReadOnlyList<string> ChangedPaths(string diffOutput) =>
-        Lines(diffOutput).Where(p => p.StartsWith("plugins/", StringComparison.Ordinal)).ToList();
+        Names(diffOutput).Where(p => p.StartsWith("plugins/", StringComparison.Ordinal)).ToList();
 
-    private static IEnumerable<string> Lines(string text) =>
-        text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    /// <summary>The ids (file name stems) of the entry files in <c>git ls-tree -z --name-only</c> output.</summary>
+    public static IReadOnlyList<string> EntryIds(string lsTreeOutput) =>
+        Names(lsTreeOutput).Where(IsEntryPath).Select(p => p["plugins/".Length..^".json".Length]).ToList();
+
+    // -z: names come NUL-separated and exactly as they are. Without it git C-quotes a name that holds '"', '\' or a
+    // control character, and the quoted name (starting with '"') would not start with plugins/ and go unchecked.
+    internal static string[] DiffArguments(string baseRef) =>
+        ["-c", "core.quotepath=false", "diff", "-z", "--name-only", "--no-renames", $"{baseRef}...HEAD", "--", "plugins/"];
+
+    internal static readonly string[] LsTreeArguments =
+        ["-c", "core.quotepath=false", "ls-tree", "-z", "--name-only", "HEAD", "plugins/"];
+
+    // Nothing is trimmed: a space is part of a name.
+    private static IEnumerable<string> Names(string text) =>
+        text.Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
     private static async Task<ShowResult> ShowAsync(CancellationToken ct, string spec)
     {

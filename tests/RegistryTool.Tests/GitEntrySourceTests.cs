@@ -18,8 +18,38 @@ public class GitEntrySourceTests
     [Fact]
     public void ChangedPaths_keeps_every_path_under_plugins()
     {
-        GitEntrySource.ChangedPaths("plugins/a.json\nplugins/foo.txt\nplugins/sub/b.json\nREADME.md\n\n")
+        GitEntrySource.ChangedPaths("plugins/a.json\0plugins/foo.txt\0plugins/sub/b.json\0README.md\0")
             .ShouldBe(["plugins/a.json", "plugins/foo.txt", "plugins/sub/b.json"]);
+    }
+
+    // Without -z git C-quotes such names ("\"plugins/a\\\"b.json\""), and a quoted name doesn't start with plugins/.
+    [Fact]
+    public void ChangedPaths_keeps_names_with_quotes_tabs_and_line_breaks_intact()
+    {
+        GitEntrySource.ChangedPaths("plugins/a\"b.json\0plugins/c\td.json\0plugins/e\nf.json\0plugins/g\\h.json\0")
+            .ShouldBe(["plugins/a\"b.json", "plugins/c\td.json", "plugins/e\nf.json", "plugins/g\\h.json"]);
+    }
+
+    [Fact]
+    public void ChangedPaths_keeps_leading_and_trailing_spaces()
+    {
+        GitEntrySource.ChangedPaths("plugins/ a.json \0").ShouldBe(["plugins/ a.json "]);
+    }
+
+    [Fact]
+    public void EntryIds_reads_nul_separated_ls_tree_output()
+    {
+        GitEntrySource.EntryIds("plugins/a.json\0plugins/b\"c.json\0plugins/d\te.json\0plugins/readme.txt\0")
+            .ShouldBe(["a", "b\"c", "d\te"]);
+    }
+
+    [Fact]
+    public void Git_is_asked_for_nul_separated_names()
+    {
+        GitEntrySource.DiffArguments("origin/main")
+            .ShouldBe(["-c", "core.quotepath=false", "diff", "-z", "--name-only", "--no-renames", "origin/main...HEAD", "--", "plugins/"]);
+        GitEntrySource.LsTreeArguments
+            .ShouldBe(["-c", "core.quotepath=false", "ls-tree", "-z", "--name-only", "HEAD", "plugins/"]);
     }
 
     [Fact]

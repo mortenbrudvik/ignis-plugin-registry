@@ -91,10 +91,14 @@ public sealed class GitEntrySource : IEntrySource
         return ShowResult.Map(exit, stdout, stderr);
     }
 
+    internal static readonly IReadOnlyDictionary<string, string> GitEnvironment =
+        new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" };
+
     private static async Task<(int ExitCode, string Stdout, string Stderr)> GitAsync(CancellationToken ct, params string[] args)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromMinutes(2));
-        return await ProcessRunner.RunAsync("git", args, limit.Token);
+        // git's messages are read (a missing path is told from a failure), so they must come in one language.
+        return await ProcessRunner.RunAsync("git", args, limit.Token, GitEnvironment);
     }
 }

@@ -36,7 +36,7 @@ public static class CheckCommand
                     problems.AddRange(await CheckFileAsync(file, stem, ids, checker, summary, stdout, ct));
                 }
 
-                foreach (var problem in problems) stdout.WriteLine(problem);
+                foreach (var problem in problems) WriteLine(stdout, problem);
                 failed |= problems.Count > 0;
             }
         }
@@ -69,7 +69,7 @@ public static class CheckCommand
             var others = ids.Where(i => !string.Equals(i, stem, StringComparison.Ordinal)).ToList();
             var report = await checker.CheckAsync(entry, file.FileName, onMain, others, ct);
             summary.Append(report.SummaryMarkdown);
-            foreach (var warning in report.Warnings) stdout.WriteLine($"warning: {warning}");
+            foreach (var warning in report.Warnings) WriteLine(stdout, $"warning: {warning}");
             return report.Problems;
         }
         catch (Exception ex) when (!(ex is OperationCanceledException && ct.IsCancellationRequested))
@@ -78,6 +78,13 @@ public static class CheckCommand
             return Failed(summary, $"plugins/{file.FileName}: the check failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
+
+    // Stranger text may sit inside a problem. One problem is exactly one line: GitHub Actions reads a line that starts
+    // with "::" as a workflow command, so no control character (a line break above all) may get through.
+    internal static string OneLine(string text) =>
+        new(text.Select(c => c < ' ' || c == '\u007f' ? ' ' : c).ToArray());
+
+    private static void WriteLine(TextWriter stdout, string line) => stdout.WriteLine(OneLine(line));
 
     private static IReadOnlyList<string> Failed(StringBuilder summary, string problem)
     {
@@ -101,7 +108,7 @@ public static class CheckCommand
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            stdout.WriteLine($"warning: the summary could not be written to {path}: {ex.Message}");
+            WriteLine(stdout, $"warning: the summary could not be written to {path}: {ex.Message}");
         }
     }
 

@@ -244,6 +244,22 @@ public class EntryCheckerTests
     }
 
     [Fact]
+    public async Task A_repo_ending_in_a_newline_is_not_a_link()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip)) with { Repo = "acme/ignis-weather\n" }, zip);
+        report.SummaryMarkdown.ShouldNotContain("https://github.com/acme/ignis-weather");
+    }
+
+    [Fact]
+    public async Task A_commit_ending_in_a_newline_is_not_a_link()
+    {
+        var zip = ZipBytes();
+        var report = await Run(EntryOf(VersionFor(zip) with { Commit = new string('b', 40) + "\n" }), zip);
+        report.SummaryMarkdown.ShouldNotContain("https://github.com/acme/ignis-weather/tree/");
+    }
+
+    [Fact]
     public async Task Autolinks_and_mentions_in_stranger_text_are_defused()
     {
         var zip = ZipBytes();

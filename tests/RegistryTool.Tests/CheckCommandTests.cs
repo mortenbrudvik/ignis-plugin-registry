@@ -6,8 +6,17 @@ public class CheckCommandTests
 {
     private sealed class FakeSource(IReadOnlyList<ChangedEntry> changed, params string[] ids) : IEntrySource
     {
+        public IReadOnlyCollection<string>? Ids { get; init; }
         public Task<IReadOnlyList<ChangedEntry>> ChangedAsync(string baseRef, CancellationToken ct) => Task.FromResult(changed);
-        public Task<IReadOnlyCollection<string>> OtherIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyCollection<string>>(ids);
+        public Task<IReadOnlyCollection<string>> OtherIdsAsync(CancellationToken ct) => Task.FromResult(Ids ?? ids);
+    }
+
+    // Enumerating it fails: the first file that needs the other ids makes its check throw.
+    private sealed class ThrowingIds(Exception ex) : IReadOnlyCollection<string>
+    {
+        public int Count => 1;
+        public IEnumerator<string> GetEnumerator() => throw ex;
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
 
     private sealed class NoReleases : IReleaseSource
@@ -76,15 +85,64 @@ public class CheckCommandTests
         output.ShouldContain("plugins/notes.txt: Only plugins/<id>.json files belong in plugins/.");
     }
 
-    [Fact]
-    public async Task Summary_is_written_even_when_a_later_file_makes_the_checker_throw()
+    private static async Task<(int Exit, string Out, string Summary)> RunWith(IEntrySource source, string summaryPath)
     {
-        var entry = EntryJson.Write(EntryRulesTests.Entry() with { Id = "other" });
-        var (exit, output, summary) = await Run(
-            new ChangedEntry("gone.json", null, "{}"),
-            new ChangedEntry("other.json", entry, null));
-        summary.ShouldContain("removed");
+        var stdout = new StringWriter();
+        var exit = await CheckCommand.RunAsync("origin/main", source,
+            new EntryChecker(new NoReleases(), new NoAttestations()), stdout, summaryPath, CancellationToken.None);
+        return (exit, stdout.ToString(), File.ReadAllText(summaryPath));
+    }
+
+    [Fact]
+    public async Task A_checker_that_throws_on_the_second_file_is_a_problem_and_the_first_section_stays()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".md");
+        try
+        {
+            var entry = EntryJson.Write(EntryRulesTests.Entry() with { Id = "other" });
+            var source = new FakeSource([new ChangedEntry("gone.json", null, "{}"), new ChangedEntry("other.json", entry, null)])
+            { Ids = new ThrowingIds(new InvalidOperationException("boom")) };
+
+            var (exit, output, summary) = await RunWith(source, path);
+
+            exit.ShouldBe(1);
+            summary.ShouldContain("removed");
+            summary.ShouldContain("the check failed");
+            output.ShouldContain("plugins/other.json: the check failed");
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Summary_is_written_in_a_finally_when_the_run_is_cancelled()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".md");
+        try
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            var entry = EntryJson.Write(EntryRulesTests.Entry() with { Id = "other" });
+            var source = new FakeSource([new ChangedEntry("gone.json", null, "{}"), new ChangedEntry("other.json", entry, null)])
+            { Ids = new ThrowingIds(new OperationCanceledException(cts.Token)) };
+
+            await Should.ThrowAsync<OperationCanceledException>(() => CheckCommand.RunAsync("origin/main", source,
+                new EntryChecker(new NoReleases(), new NoAttestations()), new StringWriter(), path, cts.Token));
+
+            File.ReadAllText(path).ShouldContain("removed");
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task A_problem_with_a_line_break_prints_as_one_line_never_starting_with_colons()
+    {
+        var entry = EntryJson.Write(EntryRulesTests.Entry() with { Id = "a\n::error::x" });
+        var (exit, output, _) = await Run(new ChangedEntry("other.json", entry, null));
+
         exit.ShouldBe(1);
-        output.ShouldContain("plugins/other.json: ");
+        var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        lines.ShouldNotBeEmpty();
+        lines.ShouldAllBe(l => l.StartsWith("plugins/") || l.StartsWith("warning: "));
+        output.ShouldContain("::error::x");
     }
 }

@@ -7,7 +7,8 @@ namespace Ignis.PluginRegistry;
 internal static class ProcessRunner
 {
     public static async Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(
-        string file, IReadOnlyList<string> args, CancellationToken ct)
+        string file, IReadOnlyList<string> args, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         var info = new ProcessStartInfo(file)
         {
@@ -21,6 +22,9 @@ internal static class ProcessRunner
         };
         foreach (var arg in args)
             info.ArgumentList.Add(arg);
+
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+            info.Environment[name] = value;
 
         using var process = new Process { StartInfo = info };
         process.Start();

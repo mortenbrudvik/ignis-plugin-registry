@@ -59,8 +59,8 @@ internal static class ReviewSummary
     private static string Link(string repo, string? kind, string? range)
     {
         var path = kind is null ? "" : $"/{kind}/{range}";
-        var plain = System.Text.RegularExpressions.Regex.IsMatch(repo, @"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$")
-            && System.Text.RegularExpressions.Regex.IsMatch(path, @"^(/(tree|compare)/[0-9a-f]{40}(\.\.\.[0-9a-f]{40})?)?$");
+        var plain = System.Text.RegularExpressions.Regex.IsMatch(repo, @"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\z")
+            && System.Text.RegularExpressions.Regex.IsMatch(path, @"^(/(tree|compare)/[0-9a-f]{40}(\.\.\.[0-9a-f]{40})?)?\z");
         return plain ? $"https://github.com/{repo}{path}" : "`" + new string((repo + path).Select(c => char.IsControl(c) || c == '`' ? ' ' : c).ToArray()) + "`";
     }
 

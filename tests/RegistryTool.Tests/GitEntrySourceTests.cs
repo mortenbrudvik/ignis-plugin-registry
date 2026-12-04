@@ -23,6 +23,16 @@ public class GitEntrySourceTests
     }
 
     [Fact]
+    public async Task Git_runs_with_one_language()
+    {
+        // git's messages are read to tell a missing path from a failure, so git must not translate them.
+        var (exit, stdout, _) = await ProcessRunner.RunAsync(
+            "git", ["-c", "alias.lang=!echo $LC_ALL", "lang"], CancellationToken.None, GitEntrySource.GitEnvironment);
+        exit.ShouldBe(0);
+        stdout.Trim().ShouldBe("C");
+    }
+
+    [Fact]
     public void Show_success_gives_the_content()
     {
         var r = ShowResult.Map(0, "{}", "");

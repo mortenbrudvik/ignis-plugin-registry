@@ -6,11 +6,11 @@ namespace Ignis.PluginRegistry;
 /// <summary>The rules an entry file must follow. Problems are sentences a plugin author can act on; an empty list means the entry is fine.</summary>
 public static partial class EntryRules
 {
-    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")] private static partial Regex IdPattern();
-    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$")] private static partial Regex RepoPattern();
-    [GeneratedRegex("^[0-9]+\\.[0-9]+\\.[0-9]+$")] private static partial Regex VersionPattern();
-    [GeneratedRegex("^[0-9a-f]{40}$")] private static partial Regex CommitPattern();
-    [GeneratedRegex("^[0-9a-f]{64}$")] private static partial Regex Sha256Pattern();
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\\z")] private static partial Regex IdPattern();
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+\\z")] private static partial Regex RepoPattern();
+    [GeneratedRegex("^[0-9]+\\.[0-9]+\\.[0-9]+\\z")] private static partial Regex VersionPattern();
+    [GeneratedRegex("^[0-9a-f]{40}\\z")] private static partial Regex CommitPattern();
+    [GeneratedRegex("^[0-9a-f]{64}\\z")] private static partial Regex Sha256Pattern();
 
     /// <param name="entry">The entry as it is in the pull request.</param>
     /// <param name="fileName">Its file name, for example <c>acme.weather.json</c>.</param>
@@ -31,6 +31,9 @@ public static partial class EntryRules
         var clash = otherIds.FirstOrDefault(o => string.Equals(o, entry.Id, StringComparison.OrdinalIgnoreCase));
         if (clash is not null)
             problems.Add($"{file}: id \"{entry.Id}\" differs only in letter case from the existing id \"{clash}\".");
+
+        if (entry.Withdrawn is not null && string.IsNullOrWhiteSpace(entry.Withdrawn))
+            problems.Add($"{file}: withdrawn must be a reason, or null.");
 
         if (!RepoPattern().IsMatch(entry.Repo))
             problems.Add($"{file}: repo \"{entry.Repo}\" must be written owner/name.");

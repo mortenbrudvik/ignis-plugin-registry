@@ -62,8 +62,13 @@ public class EntryRulesTests
     [InlineData("1.0.0-beta")]
     [InlineData("v1.0.0")]
     public void Version_must_be_three_numbers(string version) =>
-        Check(Entry(Version() with { Version = version, Tag = "v" + version }))
-            .ShouldContain(p => p.Contains("version") && p.Contains(version));
+        Check(Entry(Version() with
+            {
+                Version = version,
+                Tag = "v" + version,
+                Url = $"https://github.com/acme/ignis-weather/releases/download/v{version}/a.zip",
+            }))
+            .ShouldBe([$"plugins/acme.weather.json: version \"{version}\" must be three numbers like 1.2.3."]);
 
     [Fact]
     public void Duplicate_versions_are_refused() =>
@@ -91,6 +96,19 @@ public class EntryRulesTests
     [Fact]
     public void Sha256_in_upper_case_is_refused() =>
         Check(Entry(Version() with { Sha256 = new string('B', 64) })).ShouldContain(p => p.Contains("sha256"));
+
+    [Fact]
+    public void A_trailing_newline_does_not_pass_a_pattern()
+    {
+        Check(Entry(Version() with { Sha256 = new string('b', 64) + "\n" })).ShouldContain(p => p.Contains("sha256"));
+        Check(Entry(Version() with { Commit = new string('a', 40) + "\n" })).ShouldContain(p => p.Contains("commit"));
+        Check(Entry(Version() with { Version = "0.3.0\n", Tag = "v0.3.0\n" })).ShouldContain(p => p.Contains("three numbers"));
+        Check(Entry() with { Id = "acme.weather\n" }, "acme.weather\n.json").ShouldContain(p => p.Contains("is not allowed"));
+    }
+
+    [Fact]
+    public void Blank_entry_withdrawn_is_refused() =>
+        Check(Entry() with { Withdrawn = " " }).ShouldContain(p => p.Contains("withdrawn"));
 
     [Fact]
     public void Commit_must_be_40_lowercase_hex() =>

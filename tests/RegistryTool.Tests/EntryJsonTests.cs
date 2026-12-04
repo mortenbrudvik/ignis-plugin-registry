@@ -80,4 +80,35 @@ public class EntryJsonTests
         Should.Throw<InvalidDataException>(() => EntryJson.Read("{ nope"));
         Should.Throw<InvalidDataException>(() => EntryJson.Read("null"));
     }
+
+    [Theory]
+    [InlineData("id")]
+    [InlineData("versions")]
+    [InlineData("sha256")]
+    [InlineData("manifest")]
+    public void Read_names_a_missing_required_field(string field)
+    {
+        var node = System.Text.Json.Nodes.JsonNode.Parse(Sample)!.AsObject();
+        if (field is "id" or "versions") node.Remove(field);
+        else node["versions"]![0]!.AsObject().Remove(field);
+
+        var ex = Should.Throw<InvalidDataException>(() => EntryJson.Read(node.ToJsonString()));
+        ex.Message.ShouldContain(field, Case.Insensitive);
+    }
+
+    [Fact]
+    public void Read_refuses_a_null_required_field()
+    {
+        var text = Sample.Replace("\"id\": \"acme.weather\"", "\"id\": null");
+
+        Should.Throw<InvalidDataException>(() => EntryJson.Read(text)).Message.ShouldContain("id");
+    }
+
+    [Fact]
+    public void Round_trip_keeps_plain_characters_as_written()
+    {
+        var text = Sample.Replace("Shows the weather.", "Don't show <b>R&D</b> + f\u00fcr \u5929\u6c17").Replace("\r\n", "\n");
+
+        EntryJson.Write(EntryJson.Read(text)).ShouldBe(text);
+    }
 }

@@ -1,0 +1,123 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Ignis.PluginRegistry;
+
+/// <summary>The rules an entry file must follow. Problems are sentences a plugin author can act on; an empty list means the entry is fine.</summary>
+public static partial class EntryRules
+{
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")] private static partial Regex IdPattern();
+    [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$")] private static partial Regex RepoPattern();
+    [GeneratedRegex("^[0-9]+\\.[0-9]+\\.[0-9]+$")] private static partial Regex VersionPattern();
+    [GeneratedRegex("^[0-9a-f]{40}$")] private static partial Regex CommitPattern();
+    [GeneratedRegex("^[0-9a-f]{64}$")] private static partial Regex Sha256Pattern();
+
+    /// <param name="entry">The entry as it is in the pull request.</param>
+    /// <param name="fileName">Its file name, for example <c>acme.weather.json</c>.</param>
+    /// <param name="otherIds">The ids of the other entries in the registry.</param>
+    /// <param name="onMain">The same entry as it is on main, or null for a new plugin.</param>
+    public static IReadOnlyList<string> Check(
+        RegistryEntry entry, string fileName, IReadOnlyCollection<string> otherIds, RegistryEntry? onMain)
+    {
+        var problems = new List<string>();
+        var file = $"plugins/{fileName}";
+
+        if (fileName != entry.Id + ".json")
+            problems.Add($"{file}: the id \"{entry.Id}\" must equal the file name without \".json\".");
+
+        if (!IdPattern().IsMatch(entry.Id))
+            problems.Add($"{file}: id \"{entry.Id}\" is not allowed; use letters, digits, '.', '_' and '-', start with a letter or digit, at most 128 characters.");
+
+        var clash = otherIds.FirstOrDefault(o => string.Equals(o, entry.Id, StringComparison.OrdinalIgnoreCase));
+        if (clash is not null)
+            problems.Add($"{file}: id \"{entry.Id}\" differs only in letter case from the existing id \"{clash}\".");
+
+        if (!RepoPattern().IsMatch(entry.Repo))
+            problems.Add($"{file}: repo \"{entry.Repo}\" must be written owner/name.");
+
+        if (string.IsNullOrWhiteSpace(entry.License))
+            problems.Add($"{file}: license is required (an SPDX identifier such as \"MIT\").");
+
+        var seen = new HashSet<string>();
+        foreach (var v in entry.Versions)
+        {
+            if (!seen.Add(v.Version))
+                problems.Add($"{file}: version {v.Version} is listed twice.");
+            CheckVersion(entry, v, file, problems);
+        }
+
+        if (onMain is not null)
+            CheckListedVersions(entry, onMain, file, problems);
+
+        return problems;
+    }
+
+    private static void CheckVersion(RegistryEntry entry, EntryVersion v, string file, List<string> problems)
+    {
+        var at = $"{file}: version {v.Version}";
+
+        if (!VersionPattern().IsMatch(v.Version))
+            problems.Add($"{file}: version \"{v.Version}\" must be three numbers like 1.2.3.");
+
+        if (v.Tag != "v" + v.Version)
+            problems.Add($"{at}: tag \"{v.Tag}\" must be \"v{v.Version}\".");
+
+        if (!CommitPattern().IsMatch(v.Commit))
+            problems.Add($"{at}: commit \"{v.Commit}\" must be 40 lowercase hex characters.");
+
+        if (!IsReleaseAsset(entry.Repo, v.Tag, v.Url))
+            problems.Add($"{at}: url \"{v.Url}\" must be https://github.com/{entry.Repo}/releases/download/{v.Tag}/ followed by a file name ending .zip.");
+
+        if (!Sha256Pattern().IsMatch(v.Sha256))
+            problems.Add($"{at}: sha256 \"{v.Sha256}\" must be 64 lowercase hex characters.");
+
+        if (v.Size <= 0)
+            problems.Add($"{at}: size {v.Size} must be greater than zero.");
+
+        if (!DateOnly.TryParseExact(v.Added, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            problems.Add($"{at}: added \"{v.Added}\" must be a date written yyyy-MM-dd.");
+
+        if (v.Withdrawn is not null && string.IsNullOrWhiteSpace(v.Withdrawn))
+            problems.Add($"{at}: withdrawn must be a reason, or null.");
+    }
+
+    private static bool IsReleaseAsset(string repo, string tag, string url)
+    {
+        var prefix = $"https://github.com/{repo}/releases/download/{tag}/";
+        if (!url.StartsWith(prefix, StringComparison.Ordinal)) return false;
+        var name = url[prefix.Length..];
+        return name.Length > ".zip".Length
+            && name.EndsWith(".zip", StringComparison.Ordinal)
+            && name.IndexOfAny(['/', '?', '#', ' ']) < 0;
+    }
+
+    private static void CheckListedVersions(RegistryEntry entry, RegistryEntry onMain, string file, List<string> problems)
+    {
+        foreach (var old in onMain.Versions)
+        {
+            var now = entry.Versions.FirstOrDefault(v => v.Version == old.Version);
+            if (now is null)
+            {
+                problems.Add($"{file}: version {old.Version} is already listed and can't be removed (withdraw it instead).");
+                continue;
+            }
+
+            var changed = ChangedFields(old, now);
+            if (changed.Count > 0)
+                problems.Add($"{file}: version {old.Version} is already listed and can't change ({string.Join(", ", changed)} differ{(changed.Count == 1 ? "s" : "")}).");
+        }
+    }
+
+    private static List<string> ChangedFields(EntryVersion a, EntryVersion b)
+    {
+        var changed = new List<string>();
+        if (a.Tag != b.Tag) changed.Add("tag");
+        if (a.Commit != b.Commit) changed.Add("commit");
+        if (a.Url != b.Url) changed.Add("url");
+        if (a.Sha256 != b.Sha256) changed.Add("sha256");
+        if (a.Size != b.Size) changed.Add("size");
+        if (a.Added != b.Added) changed.Add("added");
+        if (!a.Manifest.Equals(b.Manifest)) changed.Add("manifest");
+        return changed;
+    }
+}

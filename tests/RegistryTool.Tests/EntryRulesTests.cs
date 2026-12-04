@@ -1,0 +1,149 @@
+using Shouldly;
+
+namespace Ignis.PluginRegistry;
+
+public class EntryRulesTests
+{
+    private static readonly IReadOnlyCollection<string> None = [];
+
+    private static ManifestSnapshot Manifest() =>
+        new("Weather", "Shows the weather.", "Acme", "wx", 1, "1.20.0", ["network"], false, false, false, ["string"]);
+
+    internal static EntryVersion Version(string version = "0.3.0") => new(
+        version, "v" + version, new string('a', 40),
+        $"https://github.com/acme/ignis-weather/releases/download/v{version}/acme.weather-{version}.zip",
+        new string('b', 64), 1000, "2026-12-04", null, Manifest());
+
+    internal static RegistryEntry Entry(params EntryVersion[] versions) =>
+        new("acme.weather", "acme/ignis-weather", "MIT", null, versions.Length == 0 ? [Version()] : versions);
+
+    private static IReadOnlyList<string> Check(RegistryEntry e, string file = "acme.weather.json",
+        IReadOnlyCollection<string>? others = null, RegistryEntry? onMain = null) =>
+        EntryRules.Check(e, file, others ?? None, onMain);
+
+    [Fact]
+    public void A_good_entry_has_no_problems() => Check(Entry()).ShouldBeEmpty();
+
+    [Fact]
+    public void Id_must_equal_file_name() =>
+        Check(Entry(), "other.json").ShouldContain(p => p.Contains("acme.weather") && p.Contains("other"));
+
+    [Theory]
+    [InlineData("-a")]
+    [InlineData("a/b")]
+    public void Id_must_follow_the_id_rule(string id) =>
+        Check(Entry() with { Id = id }, id + ".json").ShouldContain(p => p.Contains("id") && p.Contains(id));
+
+    [Fact]
+    public void Id_of_129_characters_is_refused()
+    {
+        var id = new string('a', 129);
+        Check(Entry() with { Id = id }, id + ".json").ShouldNotBeEmpty();
+        var ok = new string('a', 128);
+        Check(Entry() with { Id = ok }, ok + ".json").ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Id_differing_only_in_case_from_another_is_refused() =>
+        Check(Entry() with { Id = "Acme.Weather" }, "Acme.Weather.json", ["acme.weather"])
+            .ShouldContain(p => p.Contains("acme.weather"));
+
+    [Theory]
+    [InlineData("acme")]
+    [InlineData("acme/")]
+    [InlineData("/x")]
+    [InlineData("a/b/c")]
+    [InlineData("a b/c")]
+    public void Repo_must_be_owner_slash_name(string repo) =>
+        Check(Entry() with { Repo = repo }).ShouldContain(p => p.Contains("repo") && p.Contains(repo));
+
+    [Theory]
+    [InlineData("1.0")]
+    [InlineData("1.0.0-beta")]
+    [InlineData("v1.0.0")]
+    public void Version_must_be_three_numbers(string version) =>
+        Check(Entry(Version() with { Version = version, Tag = "v" + version }))
+            .ShouldContain(p => p.Contains("version") && p.Contains(version));
+
+    [Fact]
+    public void Duplicate_versions_are_refused() =>
+        Check(Entry(Version(), Version())).ShouldContain(p => p.Contains("0.3.0") && p.Contains("twice"));
+
+    [Fact]
+    public void Tag_must_be_v_plus_version() =>
+        Check(Entry(Version() with { Tag = "0.3.0" })).ShouldContain(p => p.Contains("tag") && p.Contains("v0.3.0"));
+
+    [Theory]
+    [InlineData("https://github.com/other/ignis-weather/releases/download/v0.3.0/a.zip")]
+    [InlineData("http://github.com/acme/ignis-weather/releases/download/v0.3.0/a.zip")]
+    [InlineData("https://github.com/acme/ignis-weather/releases/download/v0.3.0/a.tar")]
+    [InlineData("https://github.com/acme/ignis-weather/releases/download/v0.3.0/")]
+    [InlineData("https://github.com/acme/ignis-weather/releases/download/v0.3.0/sub/a.zip")]
+    public void Url_must_be_a_release_asset_of_the_repo(string url) =>
+        Check(Entry(Version() with { Url = url })).ShouldContain(p => p.Contains("url") && p.Contains(url));
+
+    [Theory]
+    [InlineData("ABCD")]
+    [InlineData("")]
+    public void Sha256_must_be_64_lowercase_hex(string sha) =>
+        Check(Entry(Version() with { Sha256 = sha })).ShouldContain(p => p.Contains("sha256"));
+
+    [Fact]
+    public void Sha256_in_upper_case_is_refused() =>
+        Check(Entry(Version() with { Sha256 = new string('B', 64) })).ShouldContain(p => p.Contains("sha256"));
+
+    [Fact]
+    public void Commit_must_be_40_lowercase_hex() =>
+        Check(Entry(Version() with { Commit = "abc" })).ShouldContain(p => p.Contains("commit"));
+
+    [Fact]
+    public void Added_must_be_a_date() =>
+        Check(Entry(Version() with { Added = "yesterday" })).ShouldContain(p => p.Contains("added"));
+
+    [Fact]
+    public void License_is_required() =>
+        Check(Entry() with { License = " " }).ShouldContain(p => p.Contains("license"));
+
+    [Fact]
+    public void Listed_version_may_not_change()
+    {
+        var onMain = Entry();
+        var entry = Entry(Version() with { Sha256 = new string('c', 64) });
+
+        Check(entry, onMain: onMain).ShouldContain(p => p.Contains("0.3.0") && p.Contains("sha256"));
+    }
+
+    [Fact]
+    public void Listed_version_may_not_be_removed()
+    {
+        var onMain = Entry(Version(), Version("0.4.0"));
+
+        Check(Entry(), onMain: onMain).ShouldContain(p => p.Contains("0.4.0"));
+    }
+
+    [Fact]
+    public void Listed_version_may_be_withdrawn()
+    {
+        var onMain = Entry();
+        var entry = Entry(Version() with { Withdrawn = "Broken release." });
+
+        Check(entry, onMain: onMain).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void New_version_may_be_added()
+    {
+        var onMain = Entry();
+
+        Check(Entry(Version(), Version("0.4.0")), onMain: onMain).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Changed_repo_is_not_reported_by_the_rules()
+    {
+        var v = Version() with { Url = "https://github.com/acme/other/releases/download/v0.3.0/acme.weather-0.3.0.zip" };
+
+        Check(Entry(v) with { Repo = "acme/other" }, onMain: Entry())
+            .ShouldNotContain(p => p.Contains("repo"));
+    }
+}

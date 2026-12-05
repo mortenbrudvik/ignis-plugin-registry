@@ -41,6 +41,12 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - The index expires 30 days after it is signed, and `publish.yml` signs it again every Monday. GitHub turns off
   scheduled workflows in a public repository after 60 days without activity (the whole workflow is then disabled);
   the index runs out 30 days after its last signing, and Ignis stops using it. Once a month, check the Actions
-  tab (is `publish` enabled, scheduled and green?) or the `expires` of the published index. Before the 60 days are
-  up, a commit to `main` or **Run workflow** on `publish` counts as activity and signs the index again. If GitHub has
-  already turned the workflow off, press **Enable workflow** on its page first, then **Run workflow**.
+  tab (is `publish` enabled, scheduled and green?) or the `expires` of the published index. To keep the repository
+  active, merge a commit to `main` well inside the 60 days (a pull request that touches nothing but a note will do):
+  a commit is activity, and its publish run signs the index again. **Run workflow** on `publish` signs the index
+  again too, but whether GitHub counts it as activity is not documented, so don't rely on it for the 60 days. If
+  GitHub has already turned the workflow off, press **Enable workflow** on its page first, then **Run workflow**.
+- Never re-run the `deploy` job of a `publish` run on its own (**Re-run failed jobs** after only `deploy` failed, or
+  re-running an old run): it deploys that run's index, which can be older than the one already live, and Ignis
+  refuses an index whose sequence is lower than one it has seen. Run **Run workflow** on `publish` instead; it builds
+  and signs from the newest commit of `main`.

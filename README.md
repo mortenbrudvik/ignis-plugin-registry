@@ -24,6 +24,7 @@ This table is generated from `plugins/`. Do not edit it by hand.
 <!-- plugins:start -->
 | Plugin | Version | Author | What it does | Permissions |
 | --- | --- | --- | --- | --- |
+| [Example](https://github.com/mortenbrudvik/ignis-plugin-example) | 1.0.0 | Morten Brudvik | Answers searches that start with 'example'. | none |
 <!-- plugins:end -->
 
 ## Get your plugin listed

@@ -1,0 +1,31 @@
+{
+  "id": "brudvik.example",
+  "repo": "mortenbrudvik/ignis-plugin-example",
+  "license": "MIT",
+  "withdrawn": null,
+  "versions": [
+    {
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "commit": "659655529ec6a6be4f2c2a1f14d90d295c4dd0af",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-example/releases/download/v1.0.0/brudvik.example-1.0.0.zip",
+      "sha256": "ac346e9875b44e65633ea90d1502da0a3c1f2e50381eaa331670f99dcf9e617d",
+      "size": 1550402,
+      "added": "2026-12-05",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Example",
+        "description": "Answers searches that start with 'example'.",
+        "author": "Morten Brudvik",
+        "keyword": "example",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.1.0",
+        "permissions": [],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": []
+      }
+    }
+  ]
+}

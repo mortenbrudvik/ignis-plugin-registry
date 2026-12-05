@@ -150,6 +150,28 @@ public class WorkflowTests
         steps[newest].ShouldContain("exit 1");
     }
 
+    // Until the first entry is merged there is nothing to publish, and that is not a failure: the run skips with a
+    // notice instead of going red on every push and every Monday.
+    [Fact]
+    public void Publish_skips_with_a_notice_while_there_are_no_entries()
+    {
+        var text = Workflow("publish.yml");
+        var build = Job(text, "build");
+        var steps = Steps(build);
+        var entries = Array.FindIndex(steps, s => s.Contains("id: entries"));
+        var newest = Array.FindIndex(steps, s => s.Contains("git rev-parse origin/main"));
+
+        entries.ShouldBeGreaterThan(newest);
+        steps[entries].ShouldContain("compgen -G \"plugins/*.json\"");
+        steps[entries].ShouldContain("echo \"any=true\" >> \"$GITHUB_OUTPUT\"");
+        steps[entries].ShouldContain("echo \"any=false\" >> \"$GITHUB_OUTPUT\"");
+        steps[entries].ShouldContain("::notice::No plugin entries yet; nothing is published.");
+        foreach (var step in steps[(entries + 1)..])
+            step.ShouldContain("if: steps.entries.outputs.any == 'true'", customMessage: step.Split('\n')[0]);
+        build.ShouldContain("\n    outputs:\n      publish: ${{ steps.entries.outputs.any }}\n");
+        Job(text, "deploy").ShouldContain("\n    if: needs.build.outputs.publish == 'true'\n");
+    }
+
     [Theory]
     [InlineData("check.yml", "test", 15)]
     [InlineData("check.yml", "check", 20)]

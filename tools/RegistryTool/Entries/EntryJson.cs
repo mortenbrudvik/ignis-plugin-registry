@@ -58,6 +58,45 @@ public static class EntryJson
         }
     }
 
+    // Strict: bytes that are not UTF-8 throw instead of turning into U+FFFD, which would read as a different entry.
+    private static readonly System.Text.UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>The bytes of an entry file as <see cref="Write"/> gives them: UTF-8 without a byte order mark.</summary>
+    public static byte[] CanonicalBytes(RegistryEntry entry) => StrictUtf8.GetBytes(Write(entry));
+
+    /// <summary>
+    /// The text of an entry file's bytes, for reading. A byte order mark is skipped (the file is still not canonical);
+    /// bytes that are not UTF-8 are refused.
+    /// </summary>
+    public static string Decode(byte[] bytes)
+    {
+        var body = bytes is [0xEF, 0xBB, 0xBF, ..] ? bytes.AsSpan(3) : bytes.AsSpan();
+        try
+        {
+            return StrictUtf8.GetString(body);
+        }
+        catch (System.Text.DecoderFallbackException ex)
+        {
+            throw new InvalidDataException("The entry file is not valid UTF-8.", ex);
+        }
+    }
+
+    /// <summary>
+    /// True when the bytes are exactly what <see cref="CanonicalBytes"/> gives for them, as <c>build-index</c> requires:
+    /// no byte order mark, no bytes that are not UTF-8, and the text <see cref="IsCanonical(string)"/> accepts.
+    /// </summary>
+    public static bool IsCanonical(byte[] bytes)
+    {
+        try
+        {
+            return bytes.AsSpan().SequenceEqual(CanonicalBytes(Read(Decode(bytes))));
+        }
+        catch (InvalidDataException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>The problem for an entry file that is not in canonical form, with the command that fixes it.</summary>
     public static string FormProblem(string fileName) =>
         $"plugins/{fileName} is not in the form RegistryTool writes; run: dotnet run --project tools/RegistryTool -- format plugins/{fileName}";

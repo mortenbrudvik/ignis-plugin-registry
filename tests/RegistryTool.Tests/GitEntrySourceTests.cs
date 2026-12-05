@@ -65,8 +65,8 @@ public class GitEntrySourceTests
     [Fact]
     public void Show_success_gives_the_content()
     {
-        var r = ShowResult.Map(0, "{}", "");
-        r.Content.ShouldBe("{}");
+        var r = ShowResult.Map(0, [0x7B, 0x7D], "");
+        r.Content.ShouldBe(new byte[] { 0x7B, 0x7D });
         r.Absent.ShouldBeFalse();
         r.Error.ShouldBeNull();
     }
@@ -76,7 +76,7 @@ public class GitEntrySourceTests
     [InlineData("fatal: path 'plugins/a.json' exists on disk, but not in 'HEAD'")]
     public void Show_of_a_missing_path_is_absent_not_an_error(string stderr)
     {
-        var r = ShowResult.Map(128, "", stderr);
+        var r = ShowResult.Map(128, [], stderr);
         r.Absent.ShouldBeTrue();
         r.Error.ShouldBeNull();
     }
@@ -87,8 +87,51 @@ public class GitEntrySourceTests
     [InlineData(1, "")]
     public void Show_failing_otherwise_is_an_error(int exit, string stderr)
     {
-        var r = ShowResult.Map(exit, "", stderr);
+        var r = ShowResult.Map(exit, [], stderr);
         r.Absent.ShouldBeFalse();
         r.Error.ShouldNotBeNull();
+    }
+    [Fact]
+    public void Show_reads_the_blob_as_stored() =>
+        GitEntrySource.ShowArguments("HEAD:plugins/a.json").ShouldBe(["cat-file", "blob", "HEAD:plugins/a.json"]);
+
+    [Fact]
+    public async Task Changed_entries_carry_the_bytes_git_stores_bom_and_all()
+    {
+        var repo = Path.Combine(Path.GetTempPath(), "registry-git-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(repo);
+        try
+        {
+            async Task Git(params string[] args)
+            {
+                var (exit, _, stderr) = await ProcessRunner.RunAsync("git", ["-C", repo, "-c", "core.autocrlf=false",
+                    "-c", "user.name=t", "-c", "user.email=t@example.invalid", .. args], CancellationToken.None);
+                exit.ShouldBe(0, stderr);
+            }
+
+            await Git("init", "-q", "-b", "main");
+            File.WriteAllText(Path.Combine(repo, "README.md"), "x\n");
+            await Git("add", "-A");
+            await Git("commit", "-q", "-m", "base");
+
+            byte[] stored = [0xEF, 0xBB, 0xBF, (byte)'{', (byte)'}', (byte)'\n'];
+            Directory.CreateDirectory(Path.Combine(repo, "plugins"));
+            File.WriteAllBytes(Path.Combine(repo, "plugins", "a.json"), stored);
+            await Git("add", "-A");
+            await Git("commit", "-q", "-m", "entry");
+
+            var changed = await new GitEntrySource(repo).ChangedAsync("HEAD~1", CancellationToken.None);
+
+            changed.Count.ShouldBe(1);
+            changed[0].FileName.ShouldBe("a.json");
+            changed[0].Content.ShouldBe(stored);
+            changed[0].OnMainContent.ShouldBeNull();
+        }
+        finally
+        {
+            foreach (var f in Directory.EnumerateFiles(repo, "*", SearchOption.AllDirectories))
+                File.SetAttributes(f, FileAttributes.Normal);
+            Directory.Delete(repo, true);
+        }
     }
 }

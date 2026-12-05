@@ -1,10 +1,11 @@
 namespace Ignis.PluginRegistry;
 
 /// <summary>
-/// A file a pull request touches under <c>plugins/</c>. <see cref="Content"/> is null when the file is deleted;
+/// A file a pull request touches under <c>plugins/</c>, as the bytes git stores (a byte order mark and bytes that are
+/// not UTF-8 included, so check sees what build-index will). <see cref="Content"/> is null when the file is deleted;
 /// <see cref="OnMainContent"/> is null for a new file; <see cref="Problem"/> is set for a file that doesn't belong there.
 /// </summary>
-public sealed record ChangedEntry(string FileName, string? Content, string? OnMainContent, string? Problem = null);
+public sealed record ChangedEntry(string FileName, byte[]? Content, byte[]? OnMainContent, string? Problem = null);
 
 /// <summary>Where <c>check</c> learns what the pull request changed. The real one asks git; tests use fakes.</summary>
 public interface IEntrySource
@@ -15,10 +16,10 @@ public interface IEntrySource
     Task<IReadOnlyCollection<string>> OtherIdsAsync(CancellationToken ct);
 }
 
-/// <summary>What <c>git show &lt;rev&gt;:&lt;path&gt;</c> said: the content, that the path isn't in that revision, or a real failure.</summary>
-public sealed record ShowResult(string? Content, bool Absent, string? Error)
+/// <summary>What <c>git cat-file blob &lt;rev&gt;:&lt;path&gt;</c> said: the bytes, that the path isn't in that revision, or a real failure.</summary>
+public sealed record ShowResult(byte[]? Content, bool Absent, string? Error)
 {
-    public static ShowResult Map(int exitCode, string stdout, string stderr)
+    public static ShowResult Map(int exitCode, byte[] stdout, string stderr)
     {
         if (exitCode == 0) return new ShowResult(stdout, false, null);
         // git says these for a path that isn't in the revision; anything else (bad revision, broken repository) is an error.
@@ -30,8 +31,8 @@ public sealed record ShowResult(string? Content, bool Absent, string? Error)
     }
 }
 
-/// <summary>Asks git, in the current directory.</summary>
-public sealed class GitEntrySource : IEntrySource
+/// <summary>Asks git, in <paramref name="repository"/> or, without one, in the current directory.</summary>
+public sealed class GitEntrySource(string? repository = null) : IEntrySource
 {
     public const string NotAnEntry = "Only plugins/<id>.json files belong in plugins/.";
 
@@ -98,20 +99,27 @@ public sealed class GitEntrySource : IEntrySource
     private static IEnumerable<string> Names(string text) =>
         text.Split('\0', StringSplitOptions.RemoveEmptyEntries);
 
-    private static async Task<ShowResult> ShowAsync(CancellationToken ct, string spec)
+    // cat-file blob, not show: the bytes as stored, with no text conversion or filters in between.
+    internal static string[] ShowArguments(string spec) => ["cat-file", "blob", spec];
+
+    private async Task<ShowResult> ShowAsync(CancellationToken ct, string spec)
     {
-        var (exit, stdout, stderr) = await GitAsync(ct, "show", spec);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromMinutes(2));
+        var (exit, stdout, stderr) = await ProcessRunner.RunBytesAsync("git", [.. RepositoryArguments, .. ShowArguments(spec)], limit.Token, GitEnvironment);
         return ShowResult.Map(exit, stdout, stderr);
     }
+
+    private string[] RepositoryArguments => repository is null ? [] : ["-C", repository];
 
     internal static readonly IReadOnlyDictionary<string, string> GitEnvironment =
         new Dictionary<string, string> { ["LC_ALL"] = "C", ["LANGUAGE"] = "C" };
 
-    private static async Task<(int ExitCode, string Stdout, string Stderr)> GitAsync(CancellationToken ct, params string[] args)
+    private async Task<(int ExitCode, string Stdout, string Stderr)> GitAsync(CancellationToken ct, params string[] args)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(TimeSpan.FromMinutes(2));
         // git's messages are read (a missing path is told from a failure), so they must come in one language.
-        return await ProcessRunner.RunAsync("git", args, limit.Token, GitEnvironment);
+        return await ProcessRunner.RunAsync("git", [.. RepositoryArguments, .. args], limit.Token, GitEnvironment);
     }
 }

@@ -154,6 +154,38 @@ public class EntryJsonTests
         EntryJson.IsCanonical(Lf.Replace("Shows the weather.", "Shows the \\u0077eather.")).ShouldBeFalse();
     }
 
+    private static readonly byte[] Bom = [0xEF, 0xBB, 0xBF];
+    private static byte[] Utf8(string s) => new System.Text.UTF8Encoding(false).GetBytes(s);
+
+    [Fact]
+    public void Canonical_bytes_are_utf8_without_a_bom_exactly_as_write_gives()
+    {
+        EntryJson.IsCanonical(Utf8(Lf)).ShouldBeTrue();
+        EntryJson.CanonicalBytes(EntryJson.Read(Lf)).ShouldBe(Utf8(Lf));
+        EntryJson.IsCanonical([.. Bom, .. Utf8(Lf)]).ShouldBeFalse();
+        EntryJson.IsCanonical(Utf8(Lf.Replace("\n", "\r\n"))).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Bytes_that_are_not_utf8_are_not_canonical()
+    {
+        // "Shows the weather." with one byte replaced by 0xFF; a lenient decoder would turn it into U+FFFD.
+        var bytes = Utf8(Lf);
+        var at = Lf.IndexOf("weather.", StringComparison.Ordinal);
+        bytes[at] = 0xFF;
+        EntryJson.IsCanonical(bytes).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Decode_strips_a_bom_and_refuses_bytes_that_are_not_utf8()
+    {
+        EntryJson.Decode([.. Bom, .. Utf8(Lf)]).ShouldBe(Lf);
+        EntryJson.Decode(Utf8(Lf)).ShouldBe(Lf);
+        var bytes = Utf8(Lf);
+        bytes[10] = 0xC0;
+        Should.Throw<InvalidDataException>(() => EntryJson.Decode(bytes)).Message.ShouldContain("not valid UTF-8");
+    }
+
     [Fact]
     public void Text_that_cannot_be_read_is_not_canonical() =>
         EntryJson.IsCanonical("{ nope").ShouldBeFalse();

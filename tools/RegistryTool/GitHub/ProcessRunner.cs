@@ -40,6 +40,15 @@ internal static class ProcessRunner
         string file, IReadOnlyList<string> args, CancellationToken ct,
         IReadOnlyDictionary<string, string>? environment = null)
     {
+        var (exit, stdout, stderr) = await RunBytesAsync(file, args, ct, environment);
+        return (exit, new UTF8Encoding(false).GetString(stdout.AsSpan(stdout is [0xEF, 0xBB, 0xBF, ..] ? 3 : 0)), stderr);
+    }
+
+    /// <summary>As <see cref="RunAsync"/>, with what the program wrote to stdout as the bytes it wrote.</summary>
+    public static async Task<(int ExitCode, byte[] Stdout, string Stderr)> RunBytesAsync(
+        string file, IReadOnlyList<string> args, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? environment = null)
+    {
         var info = new ProcessStartInfo(ResolveOnPath(file))
         {
             RedirectStandardOutput = true,
@@ -47,7 +56,6 @@ internal static class ProcessRunner
             RedirectStandardInput = true,
             UseShellExecute = false,
             CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (var arg in args)
@@ -61,7 +69,7 @@ internal static class ProcessRunner
         process.StandardInput.Close();
 
         // Both streams are read at once: a full pipe on one would block the program while we wait on the other.
-        var stdout = process.StandardOutput.ReadToEndAsync(ct);
+        var stdout = ReadAllAsync(process.StandardOutput.BaseStream, ct);
         var stderr = process.StandardError.ReadToEndAsync(ct);
         try
         {
@@ -73,5 +81,12 @@ internal static class ProcessRunner
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             throw;
         }
+    }
+
+    private static async Task<byte[]> ReadAllAsync(Stream stream, CancellationToken ct)
+    {
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer, ct);
+        return buffer.ToArray();
     }
 }

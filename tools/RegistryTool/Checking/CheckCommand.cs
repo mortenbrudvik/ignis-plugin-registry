@@ -55,7 +55,7 @@ public static class CheckCommand
         RegistryEntry entry;
         try
         {
-            entry = EntryJson.Read(file.Content!);
+            entry = EntryJson.Read(EntryJson.Decode(file.Content!));
         }
         catch (InvalidDataException ex)
         {
@@ -67,7 +67,8 @@ public static class CheckCommand
         {
             var onMain = file.OnMainContent is null ? null : TryRead(file.OnMainContent);
             var others = ids.Where(i => !string.Equals(i, stem, StringComparison.Ordinal)).ToList();
-            // One spelling per entry: what the reviewer reads in the diff is what is listed.
+            // One spelling per entry: what the reviewer reads in the diff is what is listed. The bytes are compared,
+            // as build-index compares them, so a file check passes is one publishing accepts.
             IReadOnlyList<string> form = EntryJson.IsCanonical(file.Content!) ? [] : [EntryJson.FormProblem(file.FileName)];
             var report = await checker.CheckAsync(entry, file.FileName, onMain, others, ct, form);
             summary.Append(report.SummaryMarkdown);
@@ -115,9 +116,9 @@ public static class CheckCommand
     }
 
     // The entry on main was checked when it was merged; if it can't be read now, treat the file as new.
-    private static RegistryEntry? TryRead(string json)
+    private static RegistryEntry? TryRead(byte[] bytes)
     {
-        try { return EntryJson.Read(json); }
+        try { return EntryJson.Read(EntryJson.Decode(bytes)); }
         catch (InvalidDataException) { return null; }
     }
 }

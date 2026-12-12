@@ -1,0 +1,35 @@
+{
+  "id": "ignis.enify",
+  "repo": "mortenbrudvik/ignis-plugin-enify",
+  "license": "MIT",
+  "withdrawn": null,
+  "versions": [
+    {
+      "version": "2.2.0",
+      "tag": "v2.2.0",
+      "commit": "441293bc5c1b67578599262b82efafc14c29078c",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-enify/releases/download/v2.2.0/ignis.enify-2.2.0.zip",
+      "sha256": "e31979b4566c0a45af2aee00da1d14ec07c3a0a8787322c3e965d43d0e6618f7",
+      "size": 1936670,
+      "added": "2026-12-12",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Enify Boards",
+        "description": "Search and launch Enify boards. Type 'enify <board name>' to search.",
+        "author": "Morten Brudvik",
+        "keyword": "enify",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.1.0",
+        "permissions": [
+          "launch"
+        ],
+        "global": false,
+        "fallback": false,
+        "itemSource": true,
+        "settingTypes": [
+          "path"
+        ]
+      }
+    }
+  ]
+}

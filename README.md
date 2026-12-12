@@ -25,6 +25,7 @@ This table is generated from `plugins/`. Do not edit it by hand.
 | Plugin | Version | Author | What it does | Permissions |
 | --- | --- | --- | --- | --- |
 | [Example](https://github.com/mortenbrudvik/ignis-plugin-example) | 1.0.0 | Morten Brudvik | Answers searches that start with 'example'. | none |
+| [Enify Boards](https://github.com/mortenbrudvik/ignis-plugin-enify) | 2.2.0 | Morten Brudvik | Search and launch Enify boards. Type 'enify &lt;board name&gt;' to search. | launch |
 <!-- plugins:end -->
 
 ## Get your plugin listed

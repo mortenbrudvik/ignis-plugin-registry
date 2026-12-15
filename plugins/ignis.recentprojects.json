@@ -5,6 +5,31 @@
   "withdrawn": null,
   "versions": [
     {
+      "version": "1.0.2",
+      "tag": "v1.0.2",
+      "commit": "5c137bbeefa0e2b998ee03a8216342d249abdee5",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-recentprojects/releases/download/v1.0.2/ignis.recentprojects-1.0.2.zip",
+      "sha256": "915905155c3aa0177b04d9425cb3d0b053a5c325072b5d07515827d022ddb1da",
+      "size": 3579931,
+      "added": "2026-12-15",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Recent Projects",
+        "description": "Open folders and solutions you used recently in VS Code, Visual Studio and JetBrains IDEs. Type 'proj'.",
+        "author": "Morten Brudvik",
+        "keyword": "proj",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.2.0",
+        "permissions": [
+          "launch"
+        ],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": []
+      }
+    },
+    {
       "version": "1.0.1",
       "tag": "v1.0.1",
       "commit": "1671acc101de55bb5d67f1a8da3c3a56a7b96587",

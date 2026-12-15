@@ -1,0 +1,34 @@
+{
+  "id": "ignis.devtoolbox",
+  "repo": "mortenbrudvik/ignis-plugin-devtoolbox",
+  "license": "MIT",
+  "withdrawn": null,
+  "versions": [
+    {
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "commit": "488b3a92bb03559434c390de582d14434255bb81",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-devtoolbox/releases/download/v1.0.0/ignis.devtoolbox-1.0.0.zip",
+      "sha256": "ee6e2f9ddd223c083fed591ae13aba7645513c0504e0ccd5fdf56a56fadd27b7",
+      "size": 1718690,
+      "added": "2026-12-15",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Dev Toolbox",
+        "description": "Developer helpers: GUIDs, hashes, Base64, URL encoding, JSON, timestamps and colours. Type 'dev'.",
+        "author": "Morten Brudvik",
+        "keyword": "dev",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.2.0",
+        "permissions": [
+          "clipboard",
+          "paste"
+        ],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": []
+      }
+    }
+  ]
+}

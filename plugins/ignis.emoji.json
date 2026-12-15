@@ -5,6 +5,31 @@
   "withdrawn": null,
   "versions": [
     {
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "commit": "5d65db6e36b0e75128b132e15bf8fbeaff60963d",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-emoji/releases/download/v1.0.1/ignis.emoji-1.0.1.zip",
+      "sha256": "2d815e583cda0b3cbfdbdbb132fb037249147a2eaea3a2a7d3e57251c934c109",
+      "size": 1660397,
+      "added": "2026-12-15",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Emoji",
+        "description": "Find an emoji by name or keyword, then copy or paste it. Type 'emoji' and a word, such as 'emoji fire'.",
+        "author": "Morten Brudvik",
+        "keyword": "emoji",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.2.0",
+        "permissions": [
+          "paste"
+        ],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": []
+      }
+    },
+    {
       "version": "1.0.0",
       "tag": "v1.0.0",
       "commit": "3efb6f775e2495c2bac3b34f7a9f55826e38d4cc",

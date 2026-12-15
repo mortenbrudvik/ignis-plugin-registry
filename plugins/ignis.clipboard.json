@@ -5,6 +5,34 @@
   "withdrawn": null,
   "versions": [
     {
+      "version": "1.0.2",
+      "tag": "v1.0.2",
+      "commit": "d9fd3dbd38d8177b9bd3e394ff7226a67b1d72c8",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-clipboard/releases/download/v1.0.2/ignis.clipboard-1.0.2.zip",
+      "sha256": "208042864b69f363816c2dffd26ca797fb8b7ce54ff5143978a152adf8c4f6a4",
+      "size": 1814249,
+      "added": "2026-12-15",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Clipboard History",
+        "description": "Search and paste text you copied. Keeps your last items encrypted on this PC; skips what password managers mark as private. Type 'cb'.",
+        "author": "Morten Brudvik",
+        "keyword": "cb",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.2.0",
+        "permissions": [
+          "clipboard",
+          "paste"
+        ],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": [
+          "number"
+        ]
+      }
+    },
+    {
       "version": "1.0.1",
       "tag": "v1.0.1",
       "commit": "71fdbda64ff1468044262e4e766aa6e4d5733042",

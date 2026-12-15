@@ -5,6 +5,31 @@
   "withdrawn": null,
   "versions": [
     {
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "commit": "4bc189a124a256aba38263b2c05cde260fa56131",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-timer/releases/download/v1.0.1/ignis.timer-1.0.1.zip",
+      "sha256": "3bc3ed01d7194c65604f925e105613e9ad3ca3ae3f43ca660e7f4511261f717f",
+      "size": 1687092,
+      "added": "2026-12-15",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Timer",
+        "description": "Start countdown timers and get a notification when they end. Type 'timer 10m tea'.",
+        "author": "Morten Brudvik",
+        "keyword": "timer",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.2.0",
+        "permissions": [
+          "notifications"
+        ],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": []
+      }
+    },
+    {
       "version": "1.0.0",
       "tag": "v1.0.0",
       "commit": "eb03a1e532a7b7cc059dfe35285ddc003356d7c6",

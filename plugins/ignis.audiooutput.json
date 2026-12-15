@@ -1,0 +1,31 @@
+{
+  "id": "ignis.audiooutput",
+  "repo": "mortenbrudvik/ignis-plugin-audiooutput",
+  "license": "MIT",
+  "withdrawn": null,
+  "versions": [
+    {
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "commit": "7cc7ef805bcb8b676babce49f14fd356900ab0f1",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-audiooutput/releases/download/v1.0.0/ignis.audiooutput-1.0.0.zip",
+      "sha256": "a5529ba8b0f5961064961cb2a00f5e6ca3b1b737a0a2d0746702256d3a40b430",
+      "size": 1650008,
+      "added": "2026-12-15",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Audio Output",
+        "description": "Switch the sound output device. Type 'audio'.",
+        "author": "Morten Brudvik",
+        "keyword": "audio",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.2.0",
+        "permissions": [],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": []
+      }
+    }
+  ]
+}

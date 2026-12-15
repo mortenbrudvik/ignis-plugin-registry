@@ -1,0 +1,33 @@
+{
+  "id": "ignis.timer",
+  "repo": "mortenbrudvik/ignis-plugin-timer",
+  "license": "MIT",
+  "withdrawn": null,
+  "versions": [
+    {
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "commit": "eb03a1e532a7b7cc059dfe35285ddc003356d7c6",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-timer/releases/download/v1.0.0/ignis.timer-1.0.0.zip",
+      "sha256": "4e0e8146475bd9e6faf15faa26fc0dd8d7762c7f3d7086bd36780f0363c29d38",
+      "size": 1685813,
+      "added": "2026-12-15",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Timer",
+        "description": "Start countdown timers and get a notification when they end. Type 'timer 10m tea'.",
+        "author": "Morten Brudvik",
+        "keyword": "timer",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.2.0",
+        "permissions": [
+          "notifications"
+        ],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": []
+      }
+    }
+  ]
+}

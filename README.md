@@ -26,11 +26,11 @@ This table is generated from `plugins/`. Do not edit it by hand.
 | --- | --- | --- | --- | --- |
 | [Example](https://github.com/mortenbrudvik/ignis-plugin-example) | 1.0.0 | Morten Brudvik | Answers searches that start with 'example'. | none |
 | [Audio Output](https://github.com/mortenbrudvik/ignis-plugin-audiooutput) | 1.0.0 | Morten Brudvik | Switch the sound output device. Type 'audio'. | none |
-| [Clipboard History](https://github.com/mortenbrudvik/ignis-plugin-clipboard) | 1.0.0 | Morten Brudvik | Search and paste text you copied. Keeps your last items encrypted on this PC; skips what password managers mark as private. Type 'cb'. | clipboard, paste |
-| [Dev Toolbox](https://github.com/mortenbrudvik/ignis-plugin-devtoolbox) | 1.0.0 | Morten Brudvik | Developer helpers: GUIDs, hashes, Base64, URL encoding, JSON, timestamps and colours. Type 'dev'. | clipboard, paste |
+| [Clipboard History](https://github.com/mortenbrudvik/ignis-plugin-clipboard) | 1.0.1 | Morten Brudvik | Search and paste text you copied. Keeps your last items encrypted on this PC; skips what password managers mark as private. Type 'cb'. | clipboard, paste |
+| [Dev Toolbox](https://github.com/mortenbrudvik/ignis-plugin-devtoolbox) | 1.0.1 | Morten Brudvik | Developer helpers: GUIDs, hashes, Base64, URL encoding, JSON, timestamps and colours. Type 'dev'. | clipboard, paste |
 | [Enify Boards](https://github.com/mortenbrudvik/ignis-plugin-enify) | 2.2.0 | Morten Brudvik | Search and launch Enify boards. Type 'enify &lt;board name&gt;' to search. | launch |
-| [Kill Process](https://github.com/mortenbrudvik/ignis-plugin-killprocess) | 1.0.0 | Morten Brudvik | End a running program. Type 'kill' and part of its name. | notifications |
-| [Recent Projects](https://github.com/mortenbrudvik/ignis-plugin-recentprojects) | 1.0.0 | Morten Brudvik | Open folders and solutions you used recently in VS Code, Visual Studio and JetBrains IDEs. Type 'proj'. | launch |
+| [Kill Process](https://github.com/mortenbrudvik/ignis-plugin-killprocess) | 1.0.1 | Morten Brudvik | End a running program. Type 'kill' and part of its name. | notifications |
+| [Recent Projects](https://github.com/mortenbrudvik/ignis-plugin-recentprojects) | 1.0.1 | Morten Brudvik | Open folders and solutions you used recently in VS Code, Visual Studio and JetBrains IDEs. Type 'proj'. | launch |
 <!-- plugins:end -->
 
 ## Get your plugin listed

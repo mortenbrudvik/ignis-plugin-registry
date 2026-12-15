@@ -5,6 +5,31 @@
   "withdrawn": null,
   "versions": [
     {
+      "version": "1.0.1",
+      "tag": "v1.0.1",
+      "commit": "95cce53eb16b516e1b39977e46ac80548d647f38",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-killprocess/releases/download/v1.0.1/ignis.killprocess-1.0.1.zip",
+      "sha256": "2132336b6e49ea20c52927c47d762a4d04b2a6e02d57ad9e21ae266aaec4e1bf",
+      "size": 1764230,
+      "added": "2026-12-15",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Kill Process",
+        "description": "End a running program. Type 'kill' and part of its name.",
+        "author": "Morten Brudvik",
+        "keyword": "kill",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.2.0",
+        "permissions": [
+          "notifications"
+        ],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": []
+      }
+    },
+    {
       "version": "1.0.0",
       "tag": "v1.0.0",
       "commit": "3988f456a0a6c32cae588a57f6ae13467e36afd9",

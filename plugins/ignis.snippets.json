@@ -1,0 +1,34 @@
+{
+  "id": "ignis.snippets",
+  "repo": "mortenbrudvik/ignis-plugin-snippets",
+  "license": "MIT",
+  "withdrawn": null,
+  "versions": [
+    {
+      "version": "1.0.0",
+      "tag": "v1.0.0",
+      "commit": "0b17393581d078e920cda9e6d9333f45ca5dfa70",
+      "url": "https://github.com/mortenbrudvik/ignis-plugin-snippets/releases/download/v1.0.0/ignis.snippets-1.0.0.zip",
+      "sha256": "a6607bbf13381dbc4c222dedd02c3245a358eb87fe30df191170b84941c04916",
+      "size": 1703413,
+      "added": "2026-12-15",
+      "withdrawn": null,
+      "manifest": {
+        "name": "Snippets",
+        "description": "Paste text you use often from a plain text file. Type 'sn'.",
+        "author": "Morten Brudvik",
+        "keyword": "sn",
+        "protocolVersion": 1,
+        "minIgnisVersion": "2.2.0",
+        "permissions": [
+          "clipboard",
+          "paste"
+        ],
+        "global": false,
+        "fallback": false,
+        "itemSource": false,
+        "settingTypes": []
+      }
+    }
+  ]
+}
